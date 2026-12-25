@@ -350,7 +350,7 @@ b.onclick=()=>{
   if(!window.__setCfg)return
   const dark=!H.classList.contains('dark')
   const apply=()=>{H.classList.add('swap');H.classList.toggle('dark',dark);window.__setCfg(c=>({...c,dark}))}
-  const done=()=>{H.classList.remove('swap');toast(dark?'✓ Темна тема':'✓ Світла тема')}
+  const done=()=>{H.classList.remove('swap')}
   if(!document.startViewTransition||calm.matches){apply();return setTimeout(done,50)}
   const r=b.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,R=Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y))
   const v=document.startViewTransition(apply)
