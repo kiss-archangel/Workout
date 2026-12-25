@@ -240,7 +240,7 @@ function wUnit(e){const k=wKind(e);return k==="time"?e.unit||"с":k==="dist"?e.u
 function wFmt(e,s){return wKind(e)==="weight"?(s.kg||0)+" кг × "+s.reps:wReps(e)?""+s.reps:s.reps+" "+wUnit(e)}
 function wNum(label,val,on,cls){return R.createElement("label",{className:"text-xs "+(cls||"")},label,R.createElement("input",{type:"number",min:"0",step:"any",inputMode:"decimal",className:"field w-full !px-2 text-lg",value:val||"",onChange:x=>on(Math.max(0,+x.target.value))}))}
 function AG({w:e,set:t,onRest:n,names:r}){
-  const h=R.createElement,[cat,setCat]=R.useState(!1)
+  const h=R.createElement,[cat,setCat]=R.useState(!1),[grp,setGrp]=R.useState("")
   const edit=(id,p)=>t({...e,items:e.items.map(x=>x.id===id?{...x,...p}:x)})
   const add=name=>{const type=wKind({name}),plan=type==="time"?60:type==="dist"?1:10;t({...e,items:[...e.items,{id:Oy(),name,type,note:"",sets:[{plan,reps:0,done:!1}]}]})}
   const fill=s=>({...s,reps:s.reps||s.plan||0,kg:s.kg||s.pkg||0,done:!0})
@@ -266,13 +266,16 @@ function AG({w:e,set:t,onRest:n,names:r}){
         h("input",{className:"field w-full text-sm",placeholder:"Коментар",value:x.note,onChange:v=>edit(x.id,{note:v.target.value})}))})),
     cur&&h("button",{className:"btn main w-full text-lg",onClick:()=>{put(cur.e,cur.i,fill(cur.s));n()}},"Готово: "+cur.e.name+", підхід "+(cur.i+1)),
     h("button",{className:"btn w-full","aria-expanded":cat,onClick:()=>setCat(!cat)},"+ Додати вправу з каталогу"),
-    cat&&h("div",{className:"card space-y-3"},[...new Set(wLoad().map(x=>x.g))].map(g=>h("div",{key:g},h("b",{className:"text-sm"},g),h("div",{className:"flex flex-wrap gap-2 mt-1"},wLoad().filter(x=>x.g===g).map(x=>h("button",{key:x.n,className:"btn text-sm",onClick:()=>{add(x.n);setCat(!1)}},x.n)))))))
+    cat&&(()=>{const all=wLoad(),groups=[...new Set(all.map(x=>x.g))],cur=groups.includes(grp)?grp:groups[0]||""
+      return h("div",{className:"card space-y-3"},wTabs(groups,cur,setGrp),h("div",{className:"flex flex-wrap gap-2"},all.filter(x=>x.g===cur).map(x=>h("button",{key:x.n,className:"btn text-sm",onClick:()=>{add(x.n);setCat(!1)}},(x.fav?"★ ":"")+x.n))))})())
+
 
 }
 function wLoad(){try{const c=JSON.parse(localStorage.getItem("w.catalog"));if(Array.isArray(c))return c}catch{}return Object.entries(W_CAT).flatMap(([g,l])=>l.map(v=>{const[n,t]=v.split(":");return{n,t,g,fav:!1}}))}
 function wKind(e){if(e.type)return e.type;const c=wLoad().find(x=>x.n===e.name);return c?c.t:e.name==="Планка"?"time":"reps"}
+function wTabs(groups,cur,pick){const h=R.createElement;return h("div",{style:{display:"flex",gap:8,overflowX:"auto",padding:"2px 0"}},groups.map(g=>h("button",{key:g,className:"btn text-sm "+(g===cur?"main":""),style:{flex:"0 0 auto"},"aria-pressed":g===cur,onClick:()=>pick(g)},g||"Без назви")))}
 function XCat({list,setList,cols,setCols}){
-  const h=R.createElement,make=()=>wLoad().map((x,i)=>({...x,id:i+"-"+x.n,from:x.n})),[rows,set]=R.useState(make),[msg,setMsg]=R.useState(""),[dirty,setDirty]=R.useState(!1)
+  const h=R.createElement,make=()=>wLoad().map((x,i)=>({...x,id:i+"-"+x.n,from:x.n})),[rows,set]=R.useState(make),[msg,setMsg]=R.useState(""),[dirty,setDirty]=R.useState(!1),[tab,setTab]=R.useState(()=>wLoad()[0]?.g||""),latest=R.useRef(null)
   const change=r=>{set(r);setDirty(!0);setMsg("")},edit=(id,p)=>change(rows.map(x=>x.id===id?{...x,...p}:x))
   const save=()=>{const out=rows.map(x=>({n:x.n.trim(),t:x.t,g:x.g.trim()||"Інші",fav:!!x.fav}))
     if(out.some(x=>!x.n)||new Set(out.map(x=>x.n)).size!==out.length)return setMsg("Назви мають бути заповнені й не повторюватися.")
@@ -280,14 +283,20 @@ function XCat({list,setList,cols,setCols}){
     localStorage.setItem("w.catalog",JSON.stringify(out))
     if(Object.keys(ren).length){setList(list.map(w=>w.items.some(e=>ren[e.name])?{...w,u:Date.now(),items:w.items.map(e=>ren[e.name]?{...e,name:ren[e.name]}:e)}:w));setCols(cols.map(n=>ren[n]||n))}
     set(make());setDirty(!1);setMsg("✓ Збережено")}
-  const groups=[...new Set(rows.map(x=>x.g))]
+  latest.current=dirty?save:null;R.useEffect(()=>()=>latest.current&&latest.current(),[])
+  const groups=[...new Set(rows.map(x=>x.g))],cur=groups.includes(tab)?tab:groups[0]||""
+  const blank=g=>({id:"new"+Date.now(),from:"",n:"",t:"reps",g,fav:!1})
+  const rename=v=>{const name=v.trim();if(!name||name===cur)return;change(rows.map(x=>x.g===cur?{...x,g:name}:x));setTab(name)}
+  const newTab=()=>{let i=1,name="Нова вкладка";while(groups.includes(name))name="Нова вкладка "+(++i);change([...rows,blank(name)]);setTab(name)}
+  const dropTab=()=>{if(confirm("Прибрати вкладку «"+cur+"»? Вправи перейдуть в «Інші».")){change(rows.map(x=>x.g===cur?{...x,g:"Інші"}:x));setTab("Інші")}}
   return h("div",{className:"space-y-3"},h("h2",{className:"text-3xl font-bold"},"Каталог вправ"),
-    h("div",{className:"flex gap-2"},h("button",{className:"btn flex-1",onClick:()=>change([{id:"new"+Date.now(),from:"",n:"",t:"reps",g:"Інші",fav:!1},...rows])},"+ Нова вправа"),h("button",{className:"btn main flex-1",onClick:save},dirty?"Зберегти зміни":"Зберегти")),
+    h("div",{className:"flex gap-2"},h("button",{className:"btn flex-1",onClick:()=>{const at=Math.max(0,rows.findIndex(x=>x.g===cur)),r=[...rows];r.splice(at,0,blank(cur||"Інші"));change(r)}},"+ Нова вправа"),h("button",{className:"btn main flex-1",onClick:save},dirty?"Зберегти зміни":"Зберегти")),
     h("p",{className:"text-sm",role:"status"},msg),
-    h("datalist",{id:"wg"},groups.map(g=>h("option",{key:g,value:g}))),
-    rows.map(x=>h("div",{key:x.id,className:"card space-y-2"},
+    wTabs(groups,cur,setTab),
+    h("div",{className:"flex gap-2"},h("input",{key:cur,className:"field flex-1 min-w-0","aria-label":"Назва вкладки",defaultValue:cur,onBlur:v=>rename(v.target.value),onKeyDown:v=>v.key==="Enter"&&v.target.blur()}),h("button",{className:"btn !px-3 text-sm",onClick:newTab},"+ Вкладка"),cur!=="Інші"&&h("button",{className:"btn !px-3","aria-label":"Прибрати вкладку",onClick:dropTab},"✕")),
+    rows.filter(x=>x.g===cur).map(x=>h("div",{key:x.id,className:"card space-y-2"},
       h("div",{className:"flex gap-2"},h("button",{className:"btn !px-3 text-xl "+(x.fav?"main":""),"aria-label":"Обране","aria-pressed":x.fav,onClick:()=>edit(x.id,{fav:!x.fav})},x.fav?"★":"☆"),h("input",{className:"field flex-1 font-bold",placeholder:"Назва вправи",value:x.n,onChange:v=>edit(x.id,{n:v.target.value})}),h("button",{className:"btn !px-3","aria-label":"Видалити з каталогу",onClick:()=>change(rows.filter(o=>o.id!==x.id))},"✕")),
-      h("div",{className:"flex gap-2"},h("select",{className:"field flex-1 text-sm min-w-0","aria-label":"Тип",value:x.t,onChange:v=>edit(x.id,{t:v.target.value})},Object.entries(W_TYPES).map(([v,l])=>h("option",{key:v,value:v},l))),h("input",{className:"field flex-1 text-sm min-w-0","aria-label":"Група",list:"wg",value:x.g,onChange:v=>edit(x.id,{g:v.target.value})})))))
+      h("div",{className:"flex gap-2"},h("select",{className:"field flex-1 text-sm min-w-0","aria-label":"Тип",value:x.t,onChange:v=>edit(x.id,{t:v.target.value})},Object.entries(W_TYPES).map(([v,l])=>h("option",{key:v,value:v},l))),h("select",{className:"field flex-1 text-sm min-w-0","aria-label":"Вкладка",value:x.g,onChange:v=>edit(x.id,{g:v.target.value})},groups.map(g=>h("option",{key:g,value:g},g)))))))
 }
 function XStats({list}){
   const h=R.createElement,[days,setDays]=R.useState(7),[pick,setPick]=R.useState("")
