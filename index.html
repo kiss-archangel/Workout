@@ -22,6 +22,10 @@
 #ghs{text-align:center;min-height:20px;margin:12px 0 0;color:#ffb4a9}
 @keyframes gatein{from{opacity:0;transform:translateY(24px) scale(.97)}}
 @media(prefers-reduced-motion:reduce){#gate[open]{animation:none}}
+</style><style>
+html:not(.locked) #gate :is(.sub,label,.eye,#ghr,#ght,#ghok,.logo){display:none}
+#who{text-align:center;font-size:16px;margin:0 0 12px}.locked #who{display:none}
+html:not(.locked) #ghs{color:#A4E66B}
 </style></head><body><div id="root"></div><script>onerror=function(m){var r=document.getElementById('root');if(r&&!r.firstChild)r.textContent='Помилка: '+m}</script><script type="module">(function(){const t=document.createElement("link").relList;if(t&&t.supports&&t.supports("modulepreload"))return;for(const i of document.querySelectorAll('link[rel="modulepreload"]'))r(i);new MutationObserver(i=>{for(const a of i)if(a.type==="childList")for(const o of a.addedNodes)o.tagName==="LINK"&&o.rel==="modulepreload"&&r(o)}).observe(document,{childList:!0,subtree:!0});function n(i){const a={};return i.integrity&&(a.integrity=i.integrity),i.referrerPolicy&&(a.referrerPolicy=i.referrerPolicy),i.crossOrigin==="use-credentials"?a.credentials="include":i.crossOrigin==="anonymous"?a.credentials="omit":a.credentials="same-origin",a}function r(i){if(i.ep)return;i.ep=!0;const a=n(i);fetch(i.href,a)}})();var _l=typeof globalThis<"u"?globalThis:typeof window<"u"?window:typeof global<"u"?global:typeof self<"u"?self:{};function be(e){return e&&e.__esModule&&Object.prototype.hasOwnProperty.call(e,"default")?e.default:e}var Pb={exports:{}},Rs={},Ab={exports:{}},re={};/**
  * @license React
  * react.production.min.js
@@ -225,7 +229,7 @@ const hash=s=>{let h=5381;for(let i=0;i<s.length;i++)h=(h*33^s.charCodeAt(i))|0;
 const btn=document.createElement('button'),dlg=document.createElement('dialog')
 btn.style.cssText='position:fixed;z-index:30;right:12px;top:calc(12px + env(safe-area-inset-top,0px));padding:8px 14px;border-radius:99px;border:1px solid #8884;background:#A4E66B;color:#171917;font:600 13px system-ui'
 dlg.id='gate';btn.id='cloudbtn'
-dlg.innerHTML='<div class="logo"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#171917" stroke-width="2.4" stroke-linecap="round"><path d="M3 9v6M6.5 6v12M17.5 6v12M21 9v6M6.5 12h11"/></svg></div><h2>WORKOUT</h2><p class="sub">Твоя сила. Твій прогрес.</p><label for="ghr">Логін</label><input id="ghr" autocapitalize="off" autocomplete="username"><label for="ght">Пароль</label><input id="ght" type="password" autocomplete="current-password"><label class="eye"><input id="ghe" type="checkbox">Показати пароль</label><button id="ghok">Увійти</button><p id="ghs" role="status"></p><button id="gha" hidden>Адмін-панель</button><button id="ghoff">Вийти з акаунта</button><button id="ghx">Закрити</button>'
+dlg.innerHTML='<div class="logo"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#171917" stroke-width="2.4" stroke-linecap="round"><path d="M3 9v6M6.5 6v12M17.5 6v12M21 9v6M6.5 12h11"/></svg></div><h2>WORKOUT</h2><p id="who"></p><p class="sub">Твоя сила. Твій прогрес.</p><label for="ghr">Логін</label><input id="ghr" autocapitalize="off" autocomplete="username"><label for="ght">Пароль</label><input id="ght" type="password" autocomplete="current-password"><label class="eye"><input id="ghe" type="checkbox">Показати пароль</label><button id="ghok">Увійти</button><p id="ghs" role="status"></p><button id="gha" hidden>Адмін-панель</button><button id="ghoff">Вийти з акаунта</button><button id="ghx">Закрити</button>'
 document.body.append(btn,dlg)
 const $=id=>dlg.querySelector('#'+id)
 const status=(short,long=short)=>{btn.textContent='☁ '+short;$('ghs').textContent=long}
@@ -272,7 +276,7 @@ const lock=()=>{const out=!!SB_URL&&!read('gh.cfg');document.documentElement.cla
 dlg.addEventListener('close',()=>setTimeout(lock))
 $('ghe').onchange=e=>{$('ght').type=e.target.checked?'text':'password'}
 ;['ghr','ght'].forEach(i=>$(i).onkeydown=e=>{if(e.key==='Enter')$('ghok').click()})
-btn.onclick=()=>{$('ghr').value=read('gh.cfg',{}).email||'';dlg.showModal()}
+btn.onclick=()=>{const m=read('gh.cfg',{}).email;$('who').textContent=m?'Ви увійшли як '+m.split('@')[0]:'';dlg.showModal()}
 $('ghx').onclick=()=>dlg.close()
 $('ghoff').onclick=async()=>{await sync();if(btn.textContent.includes('Помилка')&&!confirm('Не все синхронізовано. Вийти й видалити дані з цього пристрою?'))return;wipe();L.removeItem('gh.cfg');location.reload()}
 const wipe=()=>{Object.keys(L).filter(k=>k.startsWith('w.')||k==='gh.meta').forEach(k=>L.removeItem(k))}
@@ -282,8 +286,10 @@ const panel=document.createElement('dialog');panel.style.cssText='border:0;borde
 const el=(tag,props={},kids=[])=>{const n=Object.assign(document.createElement(tag),props);n.append(...kids);return n}
 async function call(body){
   let c=read('gh.cfg');if(Date.now()>c.exp)c=await auth('refresh_token',{refresh_token:c.refresh})
-  const r=await fetch(SB_URL+'/functions/v1/admin-users',{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+c.token,'Content-Type':'application/json'},body:JSON.stringify(body)})
-  const d=await r.json();if(!r.ok)throw Error(d.error||'Помилка');return d
+  const r=await fetch(SB_URL+'/functions/v1/admin-users',{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+c.token,'Content-Type':'application/json'},body:JSON.stringify(body)}).catch(()=>{throw Error('Немає зв’язку з функцією admin-users. Перевірте, що вона розгорнута й має саме таку адресу.')})
+  const d=await r.json().catch(()=>({}))
+  if(!r.ok)throw Error('Код '+r.status+': '+(d.error||d.message||d.msg||'невідома помилка')+(r.status===404?'. Функцію admin-users не знайдено.':r.status===401?'. Вимкніть Verify JWT у функції.':''))
+  return d
 }
 async function stats(id){
   const r=await api(read('gh.cfg'),'?select=data&user_id=eq.'+id);if(!r.ok)throw Error('Немає доступу')
@@ -292,14 +298,14 @@ async function stats(id){
   return 'Тренувань: '+done.length+', днів цього місяця: '+new Set(done.filter(w=>w.date.startsWith(month)).map(w=>w.date)).size+', повторень: '+reps
 }
 async function admin(){
-  const msg=el('p',{role:'status'}),css='padding:7px;margin:2px;max-width:100%'
+  const msg=el('p',{role:'alert',style:'color:#b3261e;font-weight:600;white-space:pre-wrap'}),css='padding:7px;margin:2px;max-width:100%'
   const run=f=>async()=>{msg.textContent='…';try{await f()}catch(e){msg.textContent=e.message}}
   const form=u=>{const login=el('input',{value:u?.login||'',placeholder:'логін',autocapitalize:'off'}),pass=el('input',{type:'password',autocomplete:'new-password',placeholder:u?'новий пароль':'пароль'}),sel=el('select',{},[el('option',{value:'user',textContent:'Користувач'}),el('option',{value:'admin',textContent:'Адміністратор'})]);sel.value=u?.role||'user'
     ;[login,pass,sel].forEach(n=>n.style.cssText=css)
     const box=el('div',{style:'border-top:1px solid #ddd;padding:8px 0'},[login,pass,sel,el('button',{textContent:u?'Зберегти':'Створити',style:css,onclick:run(async()=>{await call({action:u?'update':'create',id:u?.id,login:login.value.trim().toLowerCase(),password:pass.value,role:sel.value});await admin()})})])
     if(u){const out=el('div');box.append(el('button',{textContent:'Статистика',style:css,onclick:run(async()=>{out.textContent=await stats(u.id);msg.textContent=''})}),el('button',{textContent:'Видалити',style:css,onclick:run(async()=>{if(!confirm('Видалити '+u.login+' разом з усіма тренуваннями?'))return void(msg.textContent='');await call({action:'delete',id:u.id});await admin()})}),out)}
     return box}
-  panel.replaceChildren(el('b',{textContent:'Користувачі'}),el('button',{textContent:'Закрити',style:'float:right',onclick:()=>panel.close()}),msg,form())
+  panel.replaceChildren(el('b',{textContent:'Користувачі'}),el('button',{textContent:'Закрити',style:'float:right',onclick:()=>panel.close()}),form(),msg)
   if(!panel.open)panel.showModal()
   try{(await call({action:'list'})).forEach(u=>panel.append(form(u)))}catch(e){msg.textContent=e.message}
 }
