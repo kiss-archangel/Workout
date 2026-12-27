@@ -3,27 +3,41 @@
 const SB_URL='https://qcgpkmjzyurspnqvbbsp.supabase.co',SB_KEY='sb_publishable_EHeEa7K-LbqWFdntBEqqUA_WOYU0J1R'
 // Ключ навмисно не починається з «w.», щоб не потрапляти в синхронізацію тренувань і не стиратися при виході.
 const CACHE='splash.v1',SKIP='splash.skip',TABLE=SB_URL+'/rest/v1/splash_settings'
-const DEF={enabled:false,duration:2000,return_after:30,sync:false,image:null,image_phone:null,updated_at:null}
+const DEF={enabled:false,duration:2000,return_after:30,sync:false,image:null,image_phone:null,video:null,video_phone:null,updated_at:null}
 // Як і фонове фото: телефон — екран до 767px, усе ширше — ПК.
 const phoneQuery=matchMedia('(max-width: 767px)'),device=()=>phoneQuery.matches?'phone':'pc'
 // Яку колонку брати для пристрою (якщо своєї картинки немає — береться інша).
 const order=(row,dev)=>!row.sync&&dev==='phone'?['image_phone','image']:['image','image_phone']
 const okImage=s=>typeof s==='string'&&/^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(s)
+const okVideo=s=>typeof s==='string'&&/^(https:|blob:)/.test(s)
+const videoKey=k=>k.replace('image','video')
+// Що показувати на пристрої: перший заповнений слот — картинка або відео.
+const pick=(row,dev)=>{for(const k of order(row,dev))if(row[k]||row[videoKey(k)])return{image:row[k]||null,video:row[videoKey(k)]||null};return{image:null,video:null}}
+// Відео зберігається на пристрої (Cache API), щоб стартувати без очікування мережі.
+const MEDIA='splash-media',BUCKET='fitness-splash',PUBLIC=SB_URL+'/storage/v1/object/public/'+BUCKET+'/'
+const cachedUrl=async url=>{const r=await(await caches.open(MEDIA)).match(url);return r?URL.createObjectURL(await r.blob()):null}
+async function keep(url){
+  if(!window.caches)return
+  const c=await caches.open(MEDIA)
+  for(const k of await c.keys())if(k.url!==url)await c.delete(k)
+  if(url&&!await c.match(url)){const r=await fetch(url);if(r.ok)await c.put(url,r)}
+}
 const load=()=>{try{return{...DEF,...JSON.parse(localStorage.getItem(CACHE))}}catch{return{...DEF}}}
 const store=c=>{try{localStorage.setItem(CACHE,JSON.stringify(c))}catch{}}
-const active=c=>c.enabled&&okImage(c.image)
+const active=c=>c.enabled&&(okImage(c.image)||okVideo(c.video))
 
 const css=document.createElement('style')
-css.textContent='#splash{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent;overflow:hidden;z-index:2147483647;cursor:pointer;touch-action:none}#splash canvas{display:block;width:100%;height:100%}'
+css.textContent='#splash{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent;overflow:hidden;z-index:2147483647;cursor:pointer;touch-action:none}#splash canvas,#splash video{display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:contain}'
 document.head.append(css)
 
 /* ---------- Анімація ---------- */
 let current=null // {done: Promise, stop()}
 
 // leave=false: заставка розсипається й відкриває сайт. leave=true: вона накриває сайт і розсипається в темряву.
-function play(cfg,{leave=false,fadeIn=0,waitFor,frame:shape}={}){
+function play(cfg,{leave=false,fadeIn=0,waitFor,frame:shape,direct=false}={}){
   current?.stop()
-  let finish,raf=0,over=false,safety=0
+  let finish,raf=0,over=false,safety=0,blob=null
+  const isVideo=okVideo(cfg.video)
   const done=new Promise(r=>finish=r)
   const box=document.createElement('div');box.id='splash';box.setAttribute('aria-hidden','true')
   if(box.showPopover)box.popover='manual' // верхній шар: поверх вікна входу й адмін-панелі
@@ -31,17 +45,17 @@ function play(cfg,{leave=false,fadeIn=0,waitFor,frame:shape}={}){
   // Демонстрація іншого пристрою: кадр його пропорцій по центру екрана.
   if(shape){const [a,b]=shape==='phone'?[9,16]:[16,9];box.style.cssText='margin:auto;width:min(100vw,calc(100vh * '+a+' / '+b+'));height:min(100vh,calc(100vw * '+b+' / '+a+'))'}
   const top=()=>{try{box.hidePopover();box.showPopover()}catch{}}
-  const stop=()=>{if(over)return;over=true;cancelAnimationFrame(raf);clearTimeout(safety);box.remove();removeEventListener('keydown',stop);if(current?.stop===stop)current=null;finish()}
+  const stop=()=>{if(over)return;over=true;cancelAnimationFrame(raf);clearTimeout(safety);box.remove();if(blob)URL.revokeObjectURL(blob);removeEventListener('keydown',stop);if(current?.stop===stop)current=null;finish()}
   current={done,stop}
   box.onclick=stop;addEventListener('keydown',stop) // дотик пропускає заставку
-  if(!fadeIn)box.style.background='#0b0d0b url("'+cfg.image+'") center/cover'
-  else box.style.opacity=0
+  if(fadeIn){box.style.opacity=0;if(isVideo)box.style.transition='opacity '+fadeIn+'ms'}
+  else box.style.background=isVideo?'#0b0d0b':'#0b0d0b url("'+cfg.image+'") center/contain no-repeat'
+  if(fadeIn&&isVideo)box.style.background='#0b0d0b'
   document.body.append(box);top()
-  safety=setTimeout(stop,cfg.duration+6000) // сайт ніколи не залишиться закритим
+  safety=setTimeout(stop,isVideo?8000:cfg.duration+6000) // сайт ніколи не залишиться закритим
 
-  const img=new Image()
-  img.onerror=stop
-  img.onload=()=>{
+  // Розпад зображення або останнього кадру відео.
+  const dissolve=(media,mw,mh,{blur,total,hold,fade,wait,started})=>{
     if(over)return
     try{
       const W=box.clientWidth||innerWidth,H=box.clientHeight||innerHeight,dpr=Math.min(devicePixelRatio||1,1.5)
@@ -50,8 +64,15 @@ function play(cfg,{leave=false,fadeIn=0,waitFor,frame:shape}={}){
       const src=document.createElement('canvas');src.width=cv.width;src.height=cv.height
       const s=src.getContext('2d')
       s.fillStyle='#0b0d0b';s.fillRect(0,0,src.width,src.height)
-      const k=Math.max(src.width/img.width,src.height/img.height)
-      s.drawImage(img,(src.width-img.width*k)/2,(src.height-img.height*k)/2,img.width*k,img.height*k)
+      // Картинка видна повністю; смуги, якщо пропорції екрана інші, заповнює її ж розмита копія.
+      const draw=(ctx,w,h,fit)=>{const k=fit(w/mw,h/mh);ctx.drawImage(media,(w-mw*k)/2,(h-mh*k)/2,mw*k,mh*k)}
+      if(blur){
+        const tiny=document.createElement('canvas');tiny.width=48;tiny.height=Math.max(1,Math.round(48*src.height/src.width))
+        draw(tiny.getContext('2d'),tiny.width,tiny.height,Math.max) // зменшення й розтягування дає розмиття в усіх браузерах
+        s.drawImage(tiny,0,0,src.width,src.height)
+        s.fillStyle='rgba(11,13,11,.45)';s.fillRect(0,0,src.width,src.height)
+      }
+      draw(s,src.width,src.height,Math.min)
 
       // Частинки: близько 7000, щоб було плавно й на телефоні.
       const cell=Math.max(5,Math.ceil(Math.sqrt(cv.width*cv.height/7000)))
@@ -72,14 +93,15 @@ function play(cfg,{leave=false,fadeIn=0,waitFor,frame:shape}={}){
       const b=base.getContext('2d');b.drawImage(src,0,0)
       g.drawImage(base,0,0)
       box.style.background='transparent'
+      started?.()
 
-      const total=cfg.duration,hold=total*.18,run=total-hold
+      const run=total-hold
       let t0=0,next=0,first=0
       const frame=now=>{
         if(over)return
         t0||=now
         let t=now-t0
-        if(fadeIn){box.style.opacity=Math.min(1,t/fadeIn);if(t<fadeIn){raf=requestAnimationFrame(frame);return}t-=fadeIn}
+        if(fade){box.style.opacity=Math.min(1,t/fade);if(t<fade){raf=requestAnimationFrame(frame);return}t-=fade}
         if(leave)box.style.background='#0b0d0b'
         const p=Math.max(0,(t-hold)/run)
         g.clearRect(0,0,cv.width,cv.height)
@@ -100,10 +122,40 @@ function play(cfg,{leave=false,fadeIn=0,waitFor,frame:shape}={}){
         raf=requestAnimationFrame(frame)
       }
       const go=()=>{if(over)return;top();raf=requestAnimationFrame(frame)}
-      waitFor?waitFor(go):go()
+      wait?wait(go):go()
     }catch{stop()}
   }
-  img.src=cfg.image
+
+  if(!isVideo){
+    const img=new Image()
+    img.onerror=stop
+    img.onload=()=>dissolve(img,img.width,img.height,{blur:true,total:cfg.duration,hold:cfg.duration*.18,fade:fadeIn,wait:waitFor})
+    img.src=cfg.image
+    return done
+  }
+
+  // Відео: програється без звуку (інакше браузер не дозволить автозапуск), потім останній кадр розсипається.
+  const v=document.createElement('video'),cap=leave?2:60
+  v.muted=v.playsInline=true;v.setAttribute('playsinline','');v.preload='auto'
+  box.prepend(v)
+  let ended=false
+  const end=()=>{
+    if(over||ended)return
+    ended=true;v.pause();box.style.transition=''
+    if(!v.videoWidth)return stop()
+    dissolve(v,v.videoWidth,v.videoHeight,{total:1500,hold:0,started:()=>v.remove()})
+  }
+  v.onended=end;v.onerror=stop
+  v.ontimeupdate=()=>{if(v.currentTime>=cap)end()}
+  v.onplaying=()=>{box.style.opacity=1}
+  v.onloadedmetadata=()=>{clearTimeout(safety);safety=setTimeout(stop,(Math.min(v.duration||60,cap)+7.5)*1000)}
+  ;(async()=>{
+    let url=cfg.video
+    if(!direct){url=blob=await cachedUrl(cfg.video);if(!url)return stop()} // ще не завантажене — одразу відкриваємо сайт
+    if(over){if(blob)URL.revokeObjectURL(blob);return}
+    if(url.startsWith('https:'))v.crossOrigin='anonymous'
+    v.src=url;await v.play()
+  })().catch(stop)
   return done
 }
 
@@ -129,12 +181,14 @@ async function refresh(){
   const meta=await get('enabled,duration,return_after,sync,updated_at')
   if(!meta)return
   const old=load(),dev=device()
-  let image=old.image
-  if(meta.updated_at!==old.updated_at||old.device!==dev){ // на пристрої зберігається лише його картинка
-    image=null
-    for(const col of order(meta,dev))if(image=(await get(col))?.[col])break
+  let media={image:old.image??null,video:old.video??null}
+  if(meta.updated_at!==old.updated_at||old.device!==dev){ // на пристрої зберігається лише його картинка чи відео
+    const row={sync:meta.sync}
+    for(const k of order(meta,dev)){Object.assign(row,await get(k+','+videoKey(k)));if(row[k]||row[videoKey(k)])break}
+    media=pick(row,dev)
   }
-  store({...meta,device:dev,image})
+  store({...meta,device:dev,...media})
+  await keep(meta.enabled?media.video:null)
 }
 phoneQuery.addEventListener?.('change',()=>refresh().catch(()=>{}))
 addEventListener('load',()=>setTimeout(()=>refresh().catch(()=>{}),800))
@@ -159,23 +213,33 @@ addEventListener('click',e=>{
 })
 
 /* ---------- Розділ адмін-панелі ---------- */
-// Приводить будь-яку картинку до невеликого data URL (≤ ~500 КБ тексту).
+// Приводить будь-яку картинку до невеликого data URL (≤ ~600 КБ тексту).
 async function shrink(file){
   if(!/^image\/(png|jpeg|webp)$/.test(file.type))throw Error('Підтримуються лише PNG, JPG або WEBP')
   if(file.size>15*1024*1024)throw Error('Файл завеликий (понад 15 МБ)')
   const url=URL.createObjectURL(file)
   try{
     const img=new Image();img.src=url;await img.decode().catch(()=>{throw Error('Не вдалося прочитати зображення')})
-    for(let side=1600,q=.85;side>=500;side*=.82,q=Math.max(.6,q-.05)){
+    for(let side=2560,q=.85;side>=500;side*=.82,q=Math.max(.6,q-.05)){
       const k=Math.min(1,side/Math.max(img.width,img.height)),c=document.createElement('canvas')
       c.width=Math.max(1,Math.round(img.width*k));c.height=Math.max(1,Math.round(img.height*k))
       const g=c.getContext('2d');g.fillStyle='#0b0d0b';g.fillRect(0,0,c.width,c.height);g.drawImage(img,0,0,c.width,c.height)
       let data=c.toDataURL('image/webp',q)
       if(!data.startsWith('data:image/webp'))data=c.toDataURL('image/jpeg',q) // Safari не пише WEBP
-      if(data.length<=500000)return data
+      if(data.length<=600000)return data
     }
     throw Error('Не вдалося достатньо стиснути зображення')
   }finally{URL.revokeObjectURL(url)}
+}
+
+// Відео перевіряється в браузері ще до завантаження.
+async function checkVideo(file){
+  if(!/^video\/(mp4|webm)$/.test(file.type))throw Error('Підтримуються відео лише MP4 або WEBM')
+  if(file.size>25*1024*1024)throw Error('Відео завелике (понад 25 МБ)')
+  const url=URL.createObjectURL(file),v=document.createElement('video')
+  const ok=await new Promise(r=>{v.onloadedmetadata=()=>r(v.videoWidth>0);v.onerror=()=>r(false);setTimeout(r,8000,false);v.preload='metadata';v.src=url})
+  if(!ok){URL.revokeObjectURL(url);throw Error('Браузер не може відтворити це відео. Збережіть його як MP4 (H.264).')}
+  return url
 }
 
 // panel — вікно адмін-панелі, getToken — свіжий токен, back — повернення до списку користувачів.
@@ -188,57 +252,85 @@ async function adminSection(panel,getToken,back){
   const head=[el('b',{textContent:'Анімація заставки'}),el('button',{textContent:'Закрити',style:'float:right',onclick:()=>panel.close()}),el('br'),el('button',{textContent:'← Користувачі',style:css,onclick:back})]
   panel.replaceChildren(...head,msg);say('Завантаження…')
   let draft
-  try{draft={...DEF,...await get('enabled,duration,return_after,sync,image,image_phone,updated_at')}}
+  try{draft={...DEF,...await get('enabled,duration,return_after,sync,image,image_phone,video,video_phone,updated_at')}}
   catch(e){return say(e.message,true)}
 
   const on=el('input',{type:'checkbox',checked:draft.enabled})
-  const dur=el('input',{type:'range',min:1000,max:3000,step:100,value:draft.duration,style:'width:100%'})
-  const durText=el('span'),showDur=()=>durText.textContent=(dur.value/1000).toFixed(1)+' с'
-  dur.oninput=showDur;showDur()
+  const dur=el('input',{type:'number',min:1,max:60,step:'any',inputMode:'decimal',value:draft.duration/1000,style:css+';width:90px'})
+  // Секунди з поля → мілісекунди в межах 1–60 с (порожнє поле — 2 с).
+  const ms=()=>Math.round(Math.min(60,Math.max(1,parseFloat(dur.value)||2))*1000)
+  dur.onchange=()=>dur.value=ms()/1000
   const ret=el('select',{style:css},[[0,'ніколи'],[5,'5 секунд'],[30,'30 секунд'],[300,'5 хвилин'],[1800,'30 хвилин']].map(([v,t])=>el('option',{value:v,textContent:t})))
   ret.value=draft.return_after
   let busy=0
+  const pending={} // вибрані, але ще не завантажені відеофайли
+  let stored=[draft.video,draft.video_phone].filter(Boolean)
   const sync=el('input',{type:'checkbox',checked:draft.sync})
-  // Одна картка — одна картинка: key — колонка в базі.
+  // Одна картка — один слот: картинка (key) або відео (vkey).
   const card=(key,title,hint,shape)=>{
-    const preview=el('img',{alt:'Попередній перегляд: '+title,style:'display:block;width:100%;aspect-ratio:'+(shape==='phone'?'9/16':'16/9')+';max-width:'+(shape==='phone'?'150px':'320px')+';object-fit:cover;margin:8px auto;border-radius:12px'})
-    const empty=el('p',{textContent:'Зображення ще не завантажено.',style:'color:#666'})
-    const file=el('input',{type:'file',accept:'image/png,image/jpeg,image/webp',style:css})
-    const del=el('button',{textContent:'Видалити зображення',style:css,onclick:()=>{draft[key]=null;file.value='';show();say('Зображення прибрано. Натисніть «Зберегти».')}})
-    const test=el('button',{textContent:'▶ Тестова демонстрація',style:css,onclick:()=>play({...draft,image:draft[key],duration:+dur.value},{fadeIn:200,frame:!sync.checked&&shape!==device()?shape:undefined})})
+    const vkey=videoKey(key)
+    const look='display:block;max-width:100%;max-height:'+(shape==='phone'?'260px':'200px')+';margin:8px auto;border-radius:12px'
+    const preview=el('img',{alt:'Попередній перегляд: '+title,style:look})
+    const movie=el('video',{muted:true,controls:true,playsInline:true,preload:'metadata',style:look})
+    const empty=el('p',{textContent:'Картинку чи відео ще не завантажено.',style:'color:#666'})
+    const file=el('input',{type:'file',accept:'image/png,image/jpeg,image/webp,video/mp4,video/webm',style:css})
+    const del=el('button',{textContent:'Видалити',style:css,onclick:()=>{draft[key]=draft[vkey]=null;delete pending[vkey];file.value='';show();say('Прибрано. Натисніть «Зберегти».')}})
+    const test=el('button',{textContent:'▶ Тестова демонстрація',style:css,onclick:()=>play({...draft,image:draft[key],video:draft[vkey],duration:ms()},{direct:true,fadeIn:200,frame:!sync.checked&&shape!==device()?shape:undefined})})
     const name=el('b',{textContent:title}),size=el('small',{textContent:' '+hint,style:'color:#666'})
-    const show=()=>{const has=okImage(draft[key]);preview.hidden=del.hidden=!has;empty.hidden=has;test.disabled=!has;if(has)preview.src=draft[key];else preview.removeAttribute('src')}
-    file.onchange=async()=>{if(!file.files[0])return;say('Обробка…');save.disabled=++busy>0
-      try{draft[key]=await shrink(file.files[0]);show();say('Зображення готове. Перевірте демонстрацію та натисніть «Зберегти».')}
-      catch(e){file.value='';say(e.message,true)}
+    const show=()=>{
+      const video=okVideo(draft[vkey]),image=!video&&okImage(draft[key])
+      preview.hidden=!image;movie.hidden=!video;del.hidden=!image&&!video;empty.hidden=image||video;test.disabled=!image&&!video
+      preview.style.display=image?'block':'none';movie.style.display=video?'block':'none'
+      if(image)preview.src=draft[key];else preview.removeAttribute('src')
+      if(video){if(movie.getAttribute('src')!==draft[vkey])movie.src=draft[vkey]}else movie.removeAttribute('src')
+    }
+    file.onchange=async()=>{const f=file.files[0];if(!f)return;say('Обробка…');save.disabled=++busy>0
+      try{
+        if(f.type.startsWith('video/')){draft[vkey]=await checkVideo(f);draft[key]=null;pending[vkey]=f}
+        else{draft[key]=await shrink(f);draft[vkey]=null;delete pending[vkey]}
+        show();say('Готово. Перевірте демонстрацію та натисніть «Зберегти».')
+      }catch(e){file.value='';say(e.message,true)}
       save.disabled=--busy>0}
     show()
-    return{show,name,size,node:el('div',{style:'border:1px solid #ddd;border-radius:14px;padding:10px;margin:8px 0'},[name,size,preview,empty,file,el('div',{},[del,test])])}
+    return{show,name,size,node:el('div',{style:'border:1px solid #ddd;border-radius:14px;padding:10px;margin:8px 0'},[name,size,preview,movie,empty,file,el('div',{},[del,test])])}
   }
-  const pc=card('image','ПК / Комп’ютер','16:9 або ширше','pc'),phone=card('image_phone','Телефон','9:16, вертикальне фото','phone')
+  const pc=card('image','ПК / Комп’ютер','16:9, 21:9 або інша горизонтальна','pc'),phone=card('image_phone','Телефон','9:16, вертикальне фото або відео','phone')
   const layout=()=>{const one=sync.checked
     phone.node.hidden=one;pc.name.textContent=one?'Усі пристрої':'ПК / Комп’ютер';pc.size.hidden=one}
-  sync.onchange=()=>{if(sync.checked&&!draft.image){draft.image=draft.image_phone;pc.show()}layout()}
+  sync.onchange=()=>{if(sync.checked&&!draft.image&&!draft.video){draft.image=draft.image_phone;draft.video=draft.video_phone;if(pending.video_phone)pending.video=pending.video_phone;pc.show()}layout()}
   layout()
   const save=el('button',{textContent:'Зберегти',style:css+';font-weight:700',onclick:async()=>{
     save.disabled=true;say('Збереження…')
     try{
-      const row={id:1,enabled:on.checked,duration:+dur.value,return_after:+ret.value,sync:sync.checked,image:draft.image,image_phone:draft.image_phone,updated_at:new Date().toISOString()}
+      const auth=async()=>({apikey:SB_KEY,Authorization:'Bearer '+await getToken()})
+      for(const[vkey,f]of Object.entries(pending)){
+        say('Завантаження відео…')
+        const name=Date.now()+'-'+vkey+(f.type==='video/webm'?'.webm':'.mp4')
+        const up=await fetch(SB_URL+'/storage/v1/object/'+BUCKET+'/'+name,{method:'POST',headers:{...await auth(),'Content-Type':f.type,'cache-control':'max-age=31536000'},body:f})
+        if(!up.ok)throw Error('Не вдалося завантажити відео (код '+up.status+'). Перевірте, що виконано оновлений supabase/splash.sql.')
+        URL.revokeObjectURL(draft[vkey]);draft[vkey]=PUBLIC+name;delete pending[vkey];pc.show();phone.show()
+      }
+      const row={id:1,enabled:on.checked,duration:ms(),return_after:+ret.value,sync:sync.checked,image:draft.image,image_phone:draft.image_phone,video:draft.video,video_phone:draft.video_phone,updated_at:new Date().toISOString()}
       const r=await fetch(TABLE+'?on_conflict=id',{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+await getToken(),'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=representation'},body:JSON.stringify(row)})
-      if(!r.ok)throw Error(r.status===401||r.status===403?'Немає прав: налаштування може змінювати лише адміністратор.':'Помилка збереження (код '+r.status+')')
+      if(!r.ok)throw Error(r.status===400?'База відхилила значення. Виконайте оновлений supabase/splash.sql у Supabase.':r.status===401||r.status===403?'Немає прав: налаштування може змінювати лише адміністратор.':'Помилка збереження (код '+r.status+')')
       const saved=(await r.json())[0]
       if(!saved)throw Error('База не підтвердила збереження')
       const{id,...row2}=saved;draft={...DEF,...row2}
-      const dev=device();store({...row2,image_phone:undefined,device:dev,image:order(row2,dev).map(k=>row2[k]).find(Boolean)||null})
-      say('Збережено ✓'+(row.enabled&&!row.image&&!row.image_phone?' Без зображення заставка не показується.':''))
+      const dev=device(),media=pick(row2,dev);store({...row2,image_phone:undefined,video_phone:undefined,device:dev,...media})
+      keep(row2.enabled?media.video:null).catch(()=>{})
+      // Старі відеофайли, які більше не використовуються, видаляються зі сховища.
+      const now=[row2.video,row2.video_phone]
+      for(const url of stored)if(!now.includes(url)&&url.startsWith(PUBLIC))fetch(SB_URL+'/storage/v1/object/'+BUCKET+'/'+url.slice(PUBLIC.length),{method:'DELETE',headers:await auth()}).catch(()=>{})
+      stored=now.filter(Boolean)
+      say('Збережено ✓'+(row.enabled&&![row.image,row.image_phone,row.video,row.video_phone].some(Boolean)?' Без картинки чи відео заставка не показується.':''))
     }catch(e){say(e.message,true)}
     save.disabled=false
   }})
   panel.replaceChildren(...head,
     el('label',{style:'display:block;padding:8px 0'},[on,' Увімкнути анімацію']),
-    el('label',{style:'display:block'},['Тривалість: ',durText,dur]),
+    el('label',{style:'display:block'},['Тривалість для картинки, секунд (1–60): ',dur]),
     el('label',{style:'display:block;padding:6px 0'},['Показувати при поверненні на вкладку, якщо вас не було ',ret]),
-    el('label',{style:'display:block;padding:6px 0'},[sync,' Однакова картинка на всіх пристроях']),
+    el('label',{style:'display:block;padding:6px 0'},[sync,' Однакова заставка на всіх пристроях']),
     pc.node,phone.node,save,msg)
   say('')
 }
