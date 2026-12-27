@@ -42,7 +42,7 @@ nav [aria-current] span{background:transparent!important}nav [aria-current] span
 #toast{position:fixed;z-index:40;left:50%;bottom:calc(92px + env(safe-area-inset-bottom,0px));transform:translate(-50%,30px);opacity:0;pointer-events:none;white-space:nowrap;background:#171917;color:#fff;border-radius:99px;padding:12px 20px;font:600 14px Inter,system-ui;transition:.45s cubic-bezier(.3,1.35,.5,1)}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 @media(max-width:0px){#navpill,#toast,#themebtn svg{transition:none}.page>*,.page .grid>*{animation:none!important}}
-</style></head><body><div id="root"></div><script>onerror=function(m){var r=document.getElementById('root');if(r&&!r.firstChild)r.textContent='Помилка: '+m}</script><script type="module">(function(){const t=document.createElement("link").relList;if(t&&t.supports&&t.supports("modulepreload"))return;for(const i of document.querySelectorAll('link[rel="modulepreload"]'))r(i);new MutationObserver(i=>{for(const a of i)if(a.type==="childList")for(const o of a.addedNodes)o.tagName==="LINK"&&o.rel==="modulepreload"&&r(o)}).observe(document,{childList:!0,subtree:!0});function n(i){const a={};return i.integrity&&(a.integrity=i.integrity),i.referrerPolicy&&(a.referrerPolicy=i.referrerPolicy),i.crossOrigin==="use-credentials"?a.credentials="include":i.crossOrigin==="anonymous"?a.credentials="omit":a.credentials="same-origin",a}function r(i){if(i.ep)return;i.ep=!0;const a=n(i);fetch(i.href,a)}})();var _l=typeof globalThis<"u"?globalThis:typeof window<"u"?window:typeof global<"u"?global:typeof self<"u"?self:{};function be(e){return e&&e.__esModule&&Object.prototype.hasOwnProperty.call(e,"default")?e.default:e}var Pb={exports:{}},Rs={},Ab={exports:{}},re={};/**
+</style></head><body><div id="root"></div><script src="./splash.js?v=2"></script><script>onerror=function(m){var r=document.getElementById('root');if(r&&!r.firstChild)r.textContent='Помилка: '+m}</script><script type="module">(function(){const t=document.createElement("link").relList;if(t&&t.supports&&t.supports("modulepreload"))return;for(const i of document.querySelectorAll('link[rel="modulepreload"]'))r(i);new MutationObserver(i=>{for(const a of i)if(a.type==="childList")for(const o of a.addedNodes)o.tagName==="LINK"&&o.rel==="modulepreload"&&r(o)}).observe(document,{childList:!0,subtree:!0});function n(i){const a={};return i.integrity&&(a.integrity=i.integrity),i.referrerPolicy&&(a.referrerPolicy=i.referrerPolicy),i.crossOrigin==="use-credentials"?a.credentials="include":i.crossOrigin==="anonymous"?a.credentials="omit":a.credentials="same-origin",a}function r(i){if(i.ep)return;i.ep=!0;const a=n(i);fetch(i.href,a)}})();var _l=typeof globalThis<"u"?globalThis:typeof window<"u"?window:typeof global<"u"?global:typeof self<"u"?self:{};function be(e){return e&&e.__esModule&&Object.prototype.hasOwnProperty.call(e,"default")?e.default:e}var Pb={exports:{}},Rs={},Ab={exports:{}},re={};/**
  * @license React
  * react.production.min.js
  *
@@ -441,7 +441,7 @@ async function sync(){
     if(pull){
       if(document.activeElement?.matches('input,textarea,select')&&!dlg.open)return status('Є нові дані','Зміни з іншого пристрою отримані. Завершіть редагування та оновіть сторінку.')
       writes.forEach(([k,v])=>L.setItem(k,v));L.setItem('w.list',JSON.stringify(list));L.setItem('gh.meta',JSON.stringify(next))
-      return location.reload()
+      return window.WorkoutSplash?WorkoutSplash.reload():location.reload()
     }
     if(push){
       const put=await api(c,'?on_conflict=user_id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates'},body:JSON.stringify({user_id:c.id,data:{list,keys}})})
@@ -456,7 +456,7 @@ $('ghe').onchange=e=>{$('ght').type=e.target.checked?'text':'password'}
 ;['ghr','ght'].forEach(i=>$(i).onkeydown=e=>{if(e.key==='Enter')$('ghok').click()})
 btn.onclick=()=>{const m=read('gh.cfg',{}).email;$('who').textContent=m?'Ви увійшли як '+m.split('@')[0]:'';dlg.showModal()}
 $('ghx').onclick=()=>dlg.close()
-$('ghoff').onclick=async()=>{await sync();if(btn.textContent.includes('Помилка')&&!confirm('Не все синхронізовано. Вийти й видалити дані з цього пристрою?'))return;wipe();L.removeItem('gh.cfg');location.reload()}
+$('ghoff').onclick=async()=>{await sync();if(btn.textContent.includes('Помилка')&&!confirm('Не все синхронізовано. Вийти й видалити дані з цього пристрою?'))return;await window.WorkoutSplash?.leave();wipe();L.removeItem('gh.cfg');window.WorkoutSplash?WorkoutSplash.reload():location.reload()}
 const wipe=()=>{Object.keys(L).filter(k=>k.startsWith('w.')||k==='gh.meta').forEach(k=>L.removeItem(k))}
 $('ghx').hidden=!!SB_URL&&!read('gh.cfg')
 dlg.oncancel=e=>{if(SB_URL&&!read('gh.cfg'))e.preventDefault()}
@@ -483,9 +483,11 @@ async function admin(){
     const box=el('div',{style:'border-top:1px solid #ddd;padding:8px 0'},[login,pass,sel,el('button',{textContent:u?'Зберегти':'Створити',style:css,onclick:run(async()=>{await call({action:u?'update':'create',id:u?.id,login:login.value.trim().toLowerCase(),password:pass.value,role:sel.value});await admin()})})])
     if(u){const out=el('div');box.append(el('button',{textContent:'Статистика',style:css,onclick:run(async()=>{out.textContent=await stats(u.id);msg.textContent=''})}),el('button',{textContent:'Видалити',style:css,onclick:run(async()=>{if(!confirm('Видалити '+u.login+' разом з усіма тренуваннями?'))return void(msg.textContent='');await call({action:'delete',id:u.id});await admin()})}),out)}
     return box}
-  panel.replaceChildren(el('b',{textContent:'Користувачі'}),el('button',{textContent:'Закрити',style:'float:right',onclick:()=>panel.close()}),form(),msg)
+  const token=async()=>{let c=read('gh.cfg');if(Date.now()>c.exp)c=await auth('refresh_token',{refresh_token:c.refresh});return c.token}
+  const splash=el('button',{textContent:'✨ Анімація заставки',style:'display:block;margin:10px 0;padding:8px 12px',onclick:()=>window.WorkoutSplash?.adminSection(panel,token,admin)})
+  panel.replaceChildren(el('b',{textContent:'Користувачі'}),el('button',{textContent:'Закрити',style:'float:right',onclick:()=>panel.close()}),splash,form(),msg)
   if(!panel.open)panel.showModal()
-  try{(await call({action:'list'})).forEach(u=>panel.append(form(u)))}catch(e){msg.textContent=e.message}
+  try{const users=await call({action:'list'});if(msg.isConnected)users.forEach(u=>panel.append(form(u)))}catch(e){msg.textContent=e.message}
 }
 $('gha').onclick=()=>{dlg.close();admin()}
 async function role(){
@@ -494,7 +496,7 @@ async function role(){
   if(r?.ok)$('gha').hidden=(await r.json())[0]?.role!=='admin'
 }
 $('ghok').onclick=async()=>{const b=$('ghok');if(b.disabled)return;b.disabled=true;setTimeout(()=>b.disabled=false,4000);if(!SB_URL)return status('Не налаштовано','Спочатку потрібно підключити Supabase.')
-  try{const prev=L.getItem('gh.owner'),c=await auth('password',{email:$('ghr').value.trim().toLowerCase()+'@workout.local',password:$('ght').value});$('ght').value='';if(prev&&prev!==c.id){wipe();L.setItem('gh.owner',c.id);return location.reload()}L.setItem('gh.owner',c.id);await sync();if(read('gh.cfg')){lock();dlg.close();role()}}catch(e){status('Помилка',e.message)}}
+  try{const prev=L.getItem('gh.owner'),c=await auth('password',{email:$('ghr').value.trim().toLowerCase()+'@workout.local',password:$('ght').value});$('ght').value='';if(prev&&prev!==c.id){wipe();L.setItem('gh.owner',c.id);return window.WorkoutSplash?WorkoutSplash.reload():location.reload()}L.setItem('gh.owner',c.id);await sync();if(read('gh.cfg')){lock();dlg.close();role()}}catch(e){status('Помилка',e.message)}}
 const snap=()=>['w.list',...keysNow()].map(k=>hash(L.getItem(k)||'')).join()
 let last=snap(),n=0
 setInterval(()=>{if(document.hidden||!read('gh.cfg'))return;const s=snap();if(s!==last||++n>=6){last=s;n=0;sync()}},5000)
