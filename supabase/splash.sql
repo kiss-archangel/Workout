@@ -39,3 +39,7 @@ drop policy if exists splash_files_admin on storage.objects;
 create policy splash_files_admin on storage.objects for all to authenticated
   using (bucket_id = 'fitness-splash' and public.is_admin())
   with check (bucket_id = 'fitness-splash' and public.is_admin());
+
+-- Як вписувати заставку: заповнити, вся картинка, розтягнути, оригінальний розмір.
+alter table public.splash_settings add column if not exists fit text not null default 'cover' check (fit in ('cover','contain','stretch','original'));
+alter table public.splash_settings add column if not exists fit_phone text not null default 'cover' check (fit_phone in ('cover','contain','stretch','original'));

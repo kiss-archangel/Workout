@@ -3,16 +3,19 @@
 const SB_URL='https://qcgpkmjzyurspnqvbbsp.supabase.co',SB_KEY='sb_publishable_EHeEa7K-LbqWFdntBEqqUA_WOYU0J1R'
 // Ключ навмисно не починається з «w.», щоб не потрапляти в синхронізацію тренувань і не стиратися при виході.
 const CACHE='splash.v1',SKIP='splash.skip',TABLE=SB_URL+'/rest/v1/splash_settings'
-const DEF={enabled:false,duration:2000,return_after:30,sync:false,image:null,image_phone:null,video:null,video_phone:null,updated_at:null}
+const DEF={enabled:false,duration:2000,return_after:30,sync:false,image:null,image_phone:null,video:null,video_phone:null,fit:'cover',fit_phone:'cover',updated_at:null}
 // Як і фонове фото: телефон — екран до 767px, усе ширше — ПК.
 const phoneQuery=matchMedia('(max-width: 767px)'),device=()=>phoneQuery.matches?'phone':'pc'
 // Яку колонку брати для пристрою (якщо своєї картинки немає — береться інша).
 const order=(row,dev)=>!row.sync&&dev==='phone'?['image_phone','image']:['image','image_phone']
 const okImage=s=>typeof s==='string'&&/^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(s)
 const okVideo=s=>typeof s==='string'&&/^(https:|blob:)/.test(s)
-const videoKey=k=>k.replace('image','video')
+const videoKey=k=>k.replace('image','video'),fitKey=k=>k.replace('image','fit')
+// Способи вписати картинку чи відео: значення → назва та відповідник CSS object-fit.
+const FITS={cover:['Заповнити екран (без полів)','cover'],contain:['Вся картинка (з розмитими полями)','contain'],stretch:['Розтягнути (без полів і обрізання)','fill'],original:['Оригінальний розмір (без збільшення)','scale-down']}
+const fitOf=v=>Object.hasOwn(FITS,v)?v:'cover'
 // Що показувати на пристрої: перший заповнений слот — картинка або відео.
-const pick=(row,dev)=>{for(const k of order(row,dev))if(row[k]||row[videoKey(k)])return{image:row[k]||null,video:row[videoKey(k)]||null};return{image:null,video:null}}
+const pick=(row,dev)=>{for(const k of order(row,dev))if(row[k]||row[videoKey(k)])return{image:row[k]||null,video:row[videoKey(k)]||null,fit:fitOf(row[fitKey(k)])};return{image:null,video:null,fit:'cover'}}
 // Відео зберігається на пристрої (Cache API), щоб стартувати без очікування мережі.
 const MEDIA='splash-media',BUCKET='fitness-splash',PUBLIC=SB_URL+'/storage/v1/object/public/'+BUCKET+'/'
 const cachedUrl=async url=>{const r=await(await caches.open(MEDIA)).match(url);return r?URL.createObjectURL(await r.blob()):null}
@@ -27,7 +30,7 @@ const store=c=>{try{localStorage.setItem(CACHE,JSON.stringify(c))}catch{}}
 const active=c=>c.enabled&&(okImage(c.image)||okVideo(c.video))
 
 const css=document.createElement('style')
-css.textContent='#splash{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent;overflow:hidden;z-index:2147483647;cursor:pointer;touch-action:none}#splash canvas,#splash video{display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:contain}'
+css.textContent='#splash{position:fixed;inset:0;width:100%;height:100%;min-width:100vw;min-height:100vh;min-height:100dvh;max-width:none;max-height:none;box-sizing:border-box;margin:0;padding:0;border:0;background:transparent;overflow:hidden;z-index:2147483647;cursor:pointer;touch-action:none}#splash canvas,#splash video{display:block;position:absolute;inset:0;width:100%;height:100%;}'
 document.head.append(css)
 
 /* ---------- Анімація ---------- */
@@ -37,19 +40,19 @@ let current=null // {done: Promise, stop()}
 function play(cfg,{leave=false,fadeIn=0,waitFor,frame:shape,direct=false}={}){
   current?.stop()
   let finish,raf=0,over=false,safety=0,blob=null
-  const isVideo=okVideo(cfg.video)
+  const isVideo=okVideo(cfg.video),fit=fitOf(cfg.fit)
   const done=new Promise(r=>finish=r)
   const box=document.createElement('div');box.id='splash';box.setAttribute('aria-hidden','true')
   if(box.showPopover)box.popover='manual' // верхній шар: поверх вікна входу й адмін-панелі
   const cv=document.createElement('canvas');box.append(cv)
   // Демонстрація іншого пристрою: кадр його пропорцій по центру екрана.
-  if(shape){const [a,b]=shape==='phone'?[9,16]:[16,9];box.style.cssText='margin:auto;width:min(100vw,calc(100vh * '+a+' / '+b+'));height:min(100vh,calc(100vw * '+b+' / '+a+'))'}
+  if(shape){const [a,b]=shape==='phone'?[9,16]:[16,9];box.style.cssText='margin:auto;min-width:0;min-height:0;width:min(100vw,calc(100vh * '+a+' / '+b+'));height:min(100vh,calc(100vw * '+b+' / '+a+'))'}
   const top=()=>{try{box.hidePopover();box.showPopover()}catch{}}
   const stop=()=>{if(over)return;over=true;cancelAnimationFrame(raf);clearTimeout(safety);box.remove();if(blob)URL.revokeObjectURL(blob);removeEventListener('keydown',stop);if(current?.stop===stop)current=null;finish()}
   current={done,stop}
   box.onclick=stop;addEventListener('keydown',stop) // дотик пропускає заставку
   if(fadeIn){box.style.opacity=0;if(isVideo)box.style.transition='opacity '+fadeIn+'ms'}
-  else box.style.background=isVideo?'#0b0d0b':'#0b0d0b url("'+cfg.image+'") center/contain no-repeat'
+  else box.style.background=isVideo?'#0b0d0b':'#0b0d0b url("'+cfg.image+'") center/'+(fit==='cover'?'cover':fit==='stretch'?'100% 100%':'contain')+' no-repeat'
   if(fadeIn&&isVideo)box.style.background='#0b0d0b'
   document.body.append(box);top()
   safety=setTimeout(stop,isVideo?8000:cfg.duration+6000) // сайт ніколи не залишиться закритим
@@ -66,13 +69,14 @@ function play(cfg,{leave=false,fadeIn=0,waitFor,frame:shape,direct=false}={}){
       s.fillStyle='#0b0d0b';s.fillRect(0,0,src.width,src.height)
       // Картинка видна повністю; смуги, якщо пропорції екрана інші, заповнює її ж розмита копія.
       const draw=(ctx,w,h,fit)=>{const k=fit(w/mw,h/mh);ctx.drawImage(media,(w-mw*k)/2,(h-mh*k)/2,mw*k,mh*k)}
-      if(blur){
+      if(blur&&(fit==='contain'||fit==='original')){
         const tiny=document.createElement('canvas');tiny.width=48;tiny.height=Math.max(1,Math.round(48*src.height/src.width))
         draw(tiny.getContext('2d'),tiny.width,tiny.height,Math.max) // зменшення й розтягування дає розмиття в усіх браузерах
         s.drawImage(tiny,0,0,src.width,src.height)
         s.fillStyle='rgba(11,13,11,.45)';s.fillRect(0,0,src.width,src.height)
       }
-      draw(s,src.width,src.height,Math.min)
+      if(fit==='stretch')s.drawImage(media,0,0,src.width,src.height)
+      else draw(s,src.width,src.height,fit==='cover'?Math.max:fit==='original'?(a,b)=>Math.min(a,b,dpr/(devicePixelRatio||1)):Math.min) // original: піксель у піксель
 
       // Частинки: близько 7000, щоб було плавно й на телефоні.
       const cell=Math.max(5,Math.ceil(Math.sqrt(cv.width*cv.height/7000)))
@@ -136,7 +140,7 @@ function play(cfg,{leave=false,fadeIn=0,waitFor,frame:shape,direct=false}={}){
 
   // Відео: програється без звуку (інакше браузер не дозволить автозапуск), потім останній кадр розсипається.
   const v=document.createElement('video'),cap=leave?2:60
-  v.muted=v.playsInline=true;v.setAttribute('playsinline','');v.preload='auto'
+  v.muted=v.playsInline=true;v.style.objectFit=FITS[fit][1];v.setAttribute('playsinline','');v.preload='auto'
   box.prepend(v)
   let ended=false
   const end=()=>{
@@ -181,10 +185,10 @@ async function refresh(){
   const meta=await get('enabled,duration,return_after,sync,updated_at')
   if(!meta)return
   const old=load(),dev=device()
-  let media={image:old.image??null,video:old.video??null}
+  let media={image:old.image??null,video:old.video??null,fit:fitOf(old.fit)}
   if(meta.updated_at!==old.updated_at||old.device!==dev){ // на пристрої зберігається лише його картинка чи відео
     const row={sync:meta.sync}
-    for(const k of order(meta,dev)){Object.assign(row,await get(k+','+videoKey(k)));if(row[k]||row[videoKey(k)])break}
+    for(const k of order(meta,dev)){Object.assign(row,await get(k+','+videoKey(k)+','+fitKey(k)));if(row[k]||row[videoKey(k)])break}
     media=pick(row,dev)
   }
   store({...meta,device:dev,...media})
@@ -252,7 +256,7 @@ async function adminSection(panel,getToken,back){
   const head=[el('b',{textContent:'Анімація заставки'}),el('button',{textContent:'Закрити',style:'float:right',onclick:()=>panel.close()}),el('br'),el('button',{textContent:'← Користувачі',style:css,onclick:back})]
   panel.replaceChildren(...head,msg);say('Завантаження…')
   let draft
-  try{draft={...DEF,...await get('enabled,duration,return_after,sync,image,image_phone,video,video_phone,updated_at')}}
+  try{draft={...DEF,...await get('enabled,duration,return_after,sync,image,image_phone,video,video_phone,fit,fit_phone,updated_at')}}
   catch(e){return say(e.message,true)}
 
   const on=el('input',{type:'checkbox',checked:draft.enabled})
@@ -268,19 +272,24 @@ async function adminSection(panel,getToken,back){
   const sync=el('input',{type:'checkbox',checked:draft.sync})
   // Одна картка — один слот: картинка (key) або відео (vkey).
   const card=(key,title,hint,shape)=>{
-    const vkey=videoKey(key)
-    const look='display:block;max-width:100%;max-height:'+(shape==='phone'?'260px':'200px')+';margin:8px auto;border-radius:12px'
+    const vkey=videoKey(key),fkey=fitKey(key)
+    // Рамка перегляду має пропорції екрана, щоб було видно поля та обрізання.
+    const ratio=shape===device()?innerWidth+'/'+innerHeight:shape==='phone'?'9/19.5':'16/9'
+    const look='display:block;width:'+(shape==='phone'?'150px':'100%')+';height:auto;aspect-ratio:'+ratio+';background:#0b0d0b;margin:8px auto;border-radius:12px'
     const preview=el('img',{alt:'Попередній перегляд: '+title,style:look})
     const movie=el('video',{muted:true,controls:true,playsInline:true,preload:'metadata',style:look})
     const empty=el('p',{textContent:'Картинку чи відео ще не завантажено.',style:'color:#666'})
     const file=el('input',{type:'file',accept:'image/png,image/jpeg,image/webp,video/mp4,video/webm',style:css})
     const del=el('button',{textContent:'Видалити',style:css,onclick:()=>{draft[key]=draft[vkey]=null;delete pending[vkey];file.value='';show();say('Прибрано. Натисніть «Зберегти».')}})
-    const test=el('button',{textContent:'▶ Тестова демонстрація',style:css,onclick:()=>play({...draft,image:draft[key],video:draft[vkey],duration:ms()},{direct:true,fadeIn:200,frame:!sync.checked&&shape!==device()?shape:undefined})})
+    const test=el('button',{textContent:'▶ Тестова демонстрація',style:css,onclick:()=>{panel.close();play({...draft,image:draft[key],video:draft[vkey],fit:draft[fkey],duration:ms()},{direct:true,fadeIn:200,frame:!sync.checked&&shape!==device()?shape:undefined}).then(()=>{if(!panel.open)panel.showModal()})}})
+    const mode=el('select',{style:css},Object.entries(FITS).map(([v,[t]])=>el('option',{value:v,textContent:t})))
+    mode.onchange=()=>{draft[fkey]=mode.value;show()}
     const name=el('b',{textContent:title}),size=el('small',{textContent:' '+hint,style:'color:#666'})
     const show=()=>{
       const video=okVideo(draft[vkey]),image=!video&&okImage(draft[key])
       preview.hidden=!image;movie.hidden=!video;del.hidden=!image&&!video;empty.hidden=image||video;test.disabled=!image&&!video
       preview.style.display=image?'block':'none';movie.style.display=video?'block':'none'
+      mode.value=fitOf(draft[fkey]);preview.style.objectFit=movie.style.objectFit=FITS[mode.value][1]
       if(image)preview.src=draft[key];else preview.removeAttribute('src')
       if(video){if(movie.getAttribute('src')!==draft[vkey])movie.src=draft[vkey]}else movie.removeAttribute('src')
     }
@@ -292,12 +301,12 @@ async function adminSection(panel,getToken,back){
       }catch(e){file.value='';say(e.message,true)}
       save.disabled=--busy>0}
     show()
-    return{show,name,size,node:el('div',{style:'border:1px solid #ddd;border-radius:14px;padding:10px;margin:8px 0'},[name,size,preview,movie,empty,file,el('div',{},[del,test])])}
+    return{show,name,size,node:el('div',{style:'border:1px solid #ddd;border-radius:14px;padding:10px;margin:8px 0'},[name,size,preview,movie,empty,file,el('label',{style:'display:block'},['Як показувати: ',mode]),el('div',{},[del,test])])}
   }
   const pc=card('image','ПК / Комп’ютер','16:9, 21:9 або інша горизонтальна','pc'),phone=card('image_phone','Телефон','9:16, вертикальне фото або відео','phone')
   const layout=()=>{const one=sync.checked
     phone.node.hidden=one;pc.name.textContent=one?'Усі пристрої':'ПК / Комп’ютер';pc.size.hidden=one}
-  sync.onchange=()=>{if(sync.checked&&!draft.image&&!draft.video){draft.image=draft.image_phone;draft.video=draft.video_phone;if(pending.video_phone)pending.video=pending.video_phone;pc.show()}layout()}
+  sync.onchange=()=>{if(sync.checked&&!draft.image&&!draft.video){draft.image=draft.image_phone;draft.video=draft.video_phone;draft.fit=draft.fit_phone;if(pending.video_phone)pending.video=pending.video_phone;pc.show()}layout()}
   layout()
   const save=el('button',{textContent:'Зберегти',style:css+';font-weight:700',onclick:async()=>{
     save.disabled=true;say('Збереження…')
@@ -310,7 +319,7 @@ async function adminSection(panel,getToken,back){
         if(!up.ok)throw Error('Не вдалося завантажити відео (код '+up.status+'). Перевірте, що виконано оновлений supabase/splash.sql.')
         URL.revokeObjectURL(draft[vkey]);draft[vkey]=PUBLIC+name;delete pending[vkey];pc.show();phone.show()
       }
-      const row={id:1,enabled:on.checked,duration:ms(),return_after:+ret.value,sync:sync.checked,image:draft.image,image_phone:draft.image_phone,video:draft.video,video_phone:draft.video_phone,updated_at:new Date().toISOString()}
+      const row={id:1,enabled:on.checked,duration:ms(),return_after:+ret.value,sync:sync.checked,image:draft.image,image_phone:draft.image_phone,video:draft.video,video_phone:draft.video_phone,fit:fitOf(draft.fit),fit_phone:fitOf(draft.fit_phone),updated_at:new Date().toISOString()}
       const r=await fetch(TABLE+'?on_conflict=id',{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+await getToken(),'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=representation'},body:JSON.stringify(row)})
       if(!r.ok)throw Error(r.status===400?'База відхилила значення. Виконайте оновлений supabase/splash.sql у Supabase.':r.status===401||r.status===403?'Немає прав: налаштування може змінювати лише адміністратор.':'Помилка збереження (код '+r.status+')')
       const saved=(await r.json())[0]
