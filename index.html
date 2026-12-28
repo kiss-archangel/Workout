@@ -548,6 +548,29 @@ const sync=()=>{const o=opt(),c=document.getElementById('cloudbtn'),r=(c?c.offse
   const on=String(o.getAttribute('aria-current')==='page');if(b.getAttribute('aria-pressed')!==on)b.setAttribute('aria-pressed',on)
   const p=document.getElementById('navpill');if(p)p.style.visibility=on==='true'?'hidden':''}
 new MutationObserver(sync).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['aria-current','style']});setTimeout(sync,300)})()</script><style>.set-ic{width:44px;height:44px;flex:none;border-radius:14px;display:grid;place-content:center;font-size:22px;background:rgb(var(--accr) / .2)}.set-row{display:flex;gap:12px;align-items:center;padding:12px 0 0;border-top:1px solid var(--line)}.set-sw{appearance:none;flex:none;width:48px;height:28px;border-radius:99px;background:#8886;position:relative;cursor:pointer;transition:background .2s}.set-sw:after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .2s}.set-sw:checked{background:rgb(var(--accr))}.set-sw:checked:after{transform:translateX(20px)}.set-step{width:44px;height:44px;padding:0;font-size:22px}.set-color{width:56px;height:44px;border:0;padding:0;background:transparent;cursor:pointer}.set-note{padding:10px 14px;border-radius:14px;background:rgb(var(--accr) / .15)}</style>
+<style id="liquid">
+:root{--rim:inset 0 1px 1px #fff,inset 0 -1px 1px #ffffff80,0 12px 32px -14px #1e2d0a40;--spring:cubic-bezier(.3,1.5,.5,1)}
+.dark{--rim:inset 0 1px 1px #ffffff38,inset 0 -1px 1px #ffffff14,0 14px 36px -14px #000c}
+body:before{animation:lqdrift 20s ease-in-out infinite alternate}
+.card,nav.fixed,.ft-sub,#themebtn,#optbtn{-webkit-backdrop-filter:blur(20px) saturate(180%)!important;backdrop-filter:blur(20px) saturate(180%)!important;border:1px solid var(--edge)!important;box-shadow:var(--rim)}
+.card{background-image:radial-gradient(260px circle at var(--mx,20%) var(--my,0%),#ffffff2e,transparent 65%)}
+.btn{border-radius:99px;box-shadow:var(--rim);transition:transform .45s var(--spring),background-color .25s,filter .2s}
+.field{border-radius:16px;background-color:var(--card)}
+.ft-sub{border-radius:99px;background:var(--card)}.ft-sub button{border-radius:99px}
+nav.fixed{background:var(--card)!important}
+@media(max-width:767px){
+nav.fixed{left:8px;right:8px;bottom:calc(6px + env(safe-area-inset-bottom,0px));padding-bottom:0!important;border-radius:28px}
+.ft-sub{bottom:calc(80px + env(safe-area-inset-bottom,0px))}
+#root{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}}
+@media(hover:hover){.btn:hover{transform:translateY(-2px);filter:brightness(1.06)}.card:hover{transform:translateY(-2px)}}
+.btn:active{transform:scale(.93)}
+@keyframes lqdrift{to{transform:translate3d(-4%,3%,0) scale(1.12)}}
+@media(prefers-reduced-motion:reduce){body:before{animation:none}.btn,.card{transition:none}}
+@media(prefers-reduced-transparency:reduce){:root{--card:#fff}.dark{--card:#1b1e1b}}
+</style>
+<script>
+addEventListener('pointermove',e=>{const c=e.target.closest&&e.target.closest('.card');if(!c)return;const r=c.getBoundingClientRect();c.style.setProperty('--mx',e.clientX-r.left+'px');c.style.setProperty('--my',e.clientY-r.top+'px')},{passive:true});
+</script>
 </body></html>
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script defer src="./social.js?v=9"></script>
