@@ -47,6 +47,8 @@ function sync(){
   for(const [el,m] of live) if(!el.isConnected){m.root.unmount();m.host.remove();live.delete(el)}
   document.querySelectorAll('button.btn:not([data-lg]), #gate button[id], .ft-sub button, #fit-social button.fs-btn').forEach(b=>{
     if(b.closest('.lg-host,.lg-nav'))return
+    // тренування: CSS-скло, бо створення WebGL-кнопок на кожній вкладці гальмувало перемикання
+    if(b.closest('#root main')&&document.querySelector('.ft-sub'))return
     if(b.closest('#gate,.ft-sub,.fs-nav,[style*="overflow-x"]'))return
     const main=/(^| )(main|active)( |$)/.test(b.className)||b.getAttribute('aria-pressed')==='true'||/!bg-lime|bg-lime/.test(b.className)
     const off=getComputedStyle(b).display==='none'

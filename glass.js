@@ -23,6 +23,18 @@ function place(target){
   if(lens.classList.contains('still')){lens.offsetWidth;lens.classList.remove('still')}
   lens.classList.add('on')
 }
+// повзунок під активною вкладкою тренувань
+const slider=document.createElement('i');slider.setAttribute('aria-hidden','true')
+function slideSub(){
+  const strip=document.querySelector('.ft-sub'),on=strip?.querySelector('[aria-pressed=true]')
+  if(!on||!on.offsetWidth)return
+  const fresh=slider.parentNode!==strip
+  if(fresh){slider.className='sublens still';strip.append(slider)}
+  slider.style.width=on.offsetWidth+'px';slider.style.height=on.offsetHeight+'px'
+  slider.style.transform=`translate3d(${on.offsetLeft}px,${on.offsetTop}px,0)`
+  if(fresh){slider.offsetWidth;slider.classList.remove('still')}
+}
+addEventListener('resize',()=>requestAnimationFrame(slideSub))
 const resize=new ResizeObserver(()=>{lens.classList.add('still');sync()})
 function sync(){
   queued=0
@@ -32,6 +44,7 @@ function sync(){
   const now=actual(tabs())
   if(pending&&(pending===now||Date.now()>expire||!pending.isConnected))pending=null
   place(pending||now)
+  slideSub()
   // активний підрозділ завжди видно в горизонтальній стрічці
   const on=document.querySelector('.ft-sub [aria-pressed=true]'),name=on?on.textContent:''
   if(name!==sub){sub=name;if(on){const s=on.parentNode;requestAnimationFrame(()=>{const el=on.nextElementSibling?.classList.contains('lg-host')?on.nextElementSibling:on;s.scrollTo({left:el.offsetLeft-(s.clientWidth-el.offsetWidth)/2,behavior:'smooth'})})}}
