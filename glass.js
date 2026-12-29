@@ -1,0 +1,49 @@
+(()=>{
+'use strict'
+// 1. Верхні кнопки — в одному flex-рядку, тому вони не накладаються і не «стрибають».
+const bar=document.createElement('div');bar.id='topbar';document.body.append(bar)
+const adopt=()=>['fit-notify-btn','optbtn','themebtn','cloudbtn'].forEach(id=>{const e=document.getElementById(id);if(e&&e.parentNode!==bar)bar.append(e)})
+new MutationObserver(adopt).observe(document.body,{childList:true});adopt()
+
+// 2. Один індикатор нижнього меню, що рухається тільки через transform.
+const lens=document.createElement('i');lens.className='navlens still';lens.setAttribute('aria-hidden','true')
+let nav,pending=null,expire=0,sub='',queued=0
+const tabs=()=>[...nav.querySelectorAll(':scope>button:not([data-opt])')]
+const actual=list=>{
+  const fs=document.body.dataset.fs
+  if(fs){const name=fs==='me'?'Мій профіль':'Спільнота';return list.find(b=>b.dataset.s===name)}
+  return list.find(b=>b.hasAttribute('aria-current'))
+}
+function place(target){
+  if(!target||!target.offsetWidth){lens.classList.remove('on');return}
+  const hidden=!lens.classList.contains('on')
+  if(hidden)lens.classList.add('still')
+  lens.style.width=target.offsetWidth+'px';lens.style.height=target.offsetHeight+'px'
+  lens.style.transform=`translate3d(${target.offsetLeft}px,${target.offsetTop}px,0)`
+  if(lens.classList.contains('still')){lens.offsetWidth;lens.classList.remove('still')}
+  lens.classList.add('on')
+}
+const resize=new ResizeObserver(()=>{lens.classList.add('still');sync()})
+function sync(){
+  queued=0
+  const found=document.querySelector('#root nav.fixed')
+  if(!found)return
+  if(found!==nav){nav=found;resize.disconnect();resize.observe(nav);nav.append(lens)}
+  const now=actual(tabs())
+  if(pending&&(pending===now||Date.now()>expire||!pending.isConnected))pending=null
+  place(pending||now)
+  // активний підрозділ завжди видно в горизонтальній стрічці
+  const on=document.querySelector('.ft-sub [aria-pressed=true]'),name=on?on.textContent:''
+  if(name!==sub){sub=name;if(on){const s=on.parentNode;s.scrollTo({left:on.offsetLeft-(s.clientWidth-on.offsetWidth)/2,behavior:'smooth'})}}
+}
+const run=()=>{if(!queued)queued=requestAnimationFrame(sync)}
+addEventListener('click',e=>{
+  const b=e.target.closest?.('#root nav button,#optbtn');if(!b||!nav)return
+  if(b.id==='optbtn'||b.dataset.opt){pending=null}
+  else{pending=b;expire=Date.now()+1500;place(b);setTimeout(run,1600)}
+  run()
+},true)
+new MutationObserver(run).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['aria-current','aria-pressed','data-fs']})
+document.fonts?.ready.then(()=>{lens.classList.add('still');run()})
+run()
+})()
