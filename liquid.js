@@ -1330,7 +1330,7 @@ function sync() {
           size: sub ? "md" : "lg",
           disabled: b.disabled,
           material: main ? "tinted" : "clear",
-          className: (main ? "bg-[#a4e66b] text-[#171917] " : "") + (/w-full/.test(b.className) || b.closest("#gate") ? "w-full" : ""),
+          className: (main ? "lg-main " : "") + (/w-full/.test(b.className) || b.closest("#gate") ? "w-full" : ""),
           "aria-label": b.getAttribute("aria-label") || void 0,
           onClick: () => b.click()
         },

@@ -136,9 +136,13 @@ body[data-fs] #root main,body[data-fs] #root .ft-sub{display:none!important}
   #root .card,#root:has(>div img.object-cover) .card,#root div.card[style*="position: fixed"],#root nav.fixed,.ft-sub{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
   :root{--frost:rgba(246,248,244,.92);--tile:rgba(255,255,255,.72)}
   .dark{--frost:rgba(28,33,28,.92);--tile:rgba(30,36,30,.72)}
-  #root:has(>div img.object-cover) .card{background-color:var(--tile)!important}
-  #root button:not(nav button),#fit-social button{box-shadow:var(--rim);transition:transform .15s,background-color .15s,opacity .15s}
+  #root .btn,#fit-social .fs-btn{box-shadow:var(--rim);transition:transform .15s,background-color .15s,opacity .15s}
+  #root .btn{background-image:linear-gradient(180deg,#ffffff40,#ffffff00 55%)}
+  .dark #root .btn:not(.main){background-image:linear-gradient(180deg,#ffffff14,#ffffff00 55%)}
   #root .btn:not(:disabled):active,#fit-social button:active{transform:scale(.97)}
   #root button:disabled{opacity:.45}
   input[type=checkbox]:not(.set-sw){width:20px;height:20px;accent-color:rgb(var(--accr))}
 }
+
+/* головна скляна кнопка бере твій акцентний колір */
+.lg-host button.lg-main{background-color:rgb(var(--accr))!important;color:var(--on,#171917)!important}

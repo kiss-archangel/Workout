@@ -62,7 +62,7 @@ function sync(){
     const key=[b.innerHTML,b.disabled,b.className,off,main,dark()].join('|')
     mount(b,key,()=>off?null:
       <GlassButton size={sub?'md':'lg'} disabled={b.disabled} material={main?'tinted':'clear'}
-        className={(main?'bg-[#a4e66b] text-[#171917] ':'')+(/w-full/.test(b.className)||b.closest('#gate')?'w-full':'')}
+        className={(main?'lg-main ':'')+(/w-full/.test(b.className)||b.closest('#gate')?'w-full':'')}
         aria-label={b.getAttribute('aria-label')||undefined}
         onClick={()=>b.click()}><span className="lg-label" dangerouslySetInnerHTML={{__html:b.innerHTML}}/></GlassButton>,
       'lg-host '+(sub?'flex-1 ':'')+(b.closest('#gate')?'w-full ':'')+(b.className.match(/(^| )(flex-1|w-full|mt-\d+|col-span-\d)(?= |$)/g)||[]).join(' '))
