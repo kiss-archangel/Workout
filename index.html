@@ -382,7 +382,7 @@ const read=(k,d)=>{try{return JSON.parse(L.getItem(k))??d}catch{return d}}
 const hash=s=>{let h=5381;for(let i=0;i<s.length;i++)h=(h*33^s.charCodeAt(i))|0;return s.length+':'+h}
 const btn=document.createElement('button'),dlg=document.createElement('dialog')
 btn.style.cssText='position:fixed;z-index:30;right:12px;top:calc(12px + env(safe-area-inset-top,0px));padding:8px 14px;border-radius:99px;border:1px solid #8884;background:#A4E66B;color:#171917;font:600 13px system-ui'
-dlg.id='gate';btn.id='cloudbtn'
+dlg.id='gate';btn.id='cloudbtn';dlg.tabIndex=-1;dlg.autofocus=true
 dlg.innerHTML='<div class="logo"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#171917" stroke-width="2.4" stroke-linecap="round"><path d="M3 9v6M6.5 6v12M17.5 6v12M21 9v6M6.5 12h11"/></svg></div><h2>WORKOUT</h2><p id="who"></p><p class="sub">Твоя сила. Твій прогрес.</p><label for="ghr">Логін</label><input id="ghr" autocapitalize="off" autocomplete="username"><label for="ght">Пароль</label><input id="ght" type="password" autocomplete="current-password"><label class="eye"><input id="ghe" type="checkbox">Показати пароль</label><button id="ghok">Увійти</button><p id="ghs" role="status"></p><button id="gha" hidden>Адмін-панель</button><button id="ghoff">Вийти з акаунта</button><button id="ghx">Закрити</button>'
 document.body.append(btn,dlg)
 const $=id=>dlg.querySelector('#'+id)
@@ -448,7 +448,7 @@ const lock=()=>{const out=!!SB_URL&&!read('gh.cfg');document.documentElement.cla
 dlg.addEventListener('close',()=>setTimeout(lock))
 $('ghe').onchange=e=>{$('ght').type=e.target.checked?'text':'password'}
 ;['ghr','ght'].forEach(i=>$(i).onkeydown=e=>{if(e.key==='Enter')$('ghok').click()})
-btn.onclick=()=>{const m=read('gh.cfg',{}).email;$('who').textContent=m?'Ви увійшли як '+m.split('@')[0]:'';dlg.showModal()}
+btn.onclick=()=>{const m=read('gh.cfg',{}).email;$('who').textContent=m?'Ви увійшли як '+m.split('@')[0]:'';dlg.showModal();dlg.focus()}
 $('ghx').onclick=()=>dlg.close()
 $('ghoff').onclick=async()=>{while(busy)await new Promise(r=>setTimeout(r,100));await sync();if(btn.textContent.includes('Помилка')&&!confirm('Не все синхронізовано. Вийти й видалити дані з цього пристрою?'))return;await window.WorkoutSplash?.leave();wipe();L.removeItem('gh.cfg');window.WorkoutSplash?WorkoutSplash.reload():location.reload()}
 const wipe=()=>{Object.keys(L).filter(k=>k.startsWith('w.')||k==='gh.meta').forEach(k=>L.removeItem(k))}
@@ -531,6 +531,6 @@ const sync=()=>{const o=opt()
 new MutationObserver(sync).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['aria-current','data-fs']});setTimeout(sync,300)})()</script><style>.set-ic{width:44px;height:44px;flex:none;border-radius:14px;display:grid;place-content:center;font-size:22px;background:rgb(var(--accr) / .2)}.set-row{display:flex;gap:12px;align-items:center;padding:12px 0 0;border-top:1px solid var(--line)}.set-sw{appearance:none;flex:none;width:48px;height:28px;border-radius:99px;background:#8886;position:relative;cursor:pointer;transition:background .2s}.set-sw:after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .2s}.set-sw:checked{background:rgb(var(--accr))}.set-sw:checked:after{transform:translateX(20px)}.set-step{width:44px;height:44px;padding:0;font-size:22px}.set-color{width:56px;height:44px;border:0;padding:0;background:transparent;cursor:pointer}.set-note{padding:10px 14px;border-radius:14px;background:rgb(var(--accr) / .15)}</style>
 
 
-<link rel="stylesheet" href="glass.css?v=2"><script src="liquid.js?v=3" defer></script><script src="glass.js?v=2" defer></script></body></html>
+<link rel="stylesheet" href="glass.css?v=3"><script src="liquid.js?v=4" defer></script><script src="glass.js?v=3" defer></script></body></html>
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script defer src="./social.js?v=10"></script>

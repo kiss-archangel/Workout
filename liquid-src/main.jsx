@@ -9,7 +9,7 @@ const live=new Map()
 const dark=()=>document.documentElement.classList.contains('dark')
 function mount(el,key,view,cls){
   let m=live.get(el)
-  if(!m){const host=document.createElement('span');host.className=cls;el.after(host);el.dataset.lgSrc='';m={host,root:createRoot(host)};live.set(el,m)}
+  if(!m){const host=document.createElement('span');host.className=cls;if(cls==='lg-nav')document.body.append(host);else el.after(host);el.dataset.lgSrc='';m={host,root:createRoot(host)};live.set(el,m)}
   if(m.key!==key){m.key=key;flushSync(()=>m.root.render(view()))}
 }
 const socialOpen=()=>!!document.getElementById('fit-social')?.classList.contains('open')
@@ -20,27 +20,34 @@ const current=()=>{
   return navButtons().findIndex(b=>socialOpen()?b.dataset.s===name:b.hasAttribute('aria-current'))
 }
 function Nav({cur,items}){
-  const [v,setV]=useState(cur),t=useRef(0)
-  useEffect(()=>setV(cur),[cur])
-  const pick=n=>{
-    n=Number(n);setV(n);clearTimeout(t.current)
-    // спершу лінза починає рух, потім перемальовується сторінка: без ривків
-    t.current=setTimeout(()=>{navButtons()[n]?.click();t.current=setTimeout(()=>setV(current()),450)},140)
+  const [v,setV]=useState(cur),pending=useRef(null),t=useRef(0)
+  useEffect(()=>{
+    const p=pending.current
+    if(p===null||p===cur){pending.current=null;clearTimeout(t.current);setV(cur)}
+  },[cur])
+  const pick=next=>{
+    const n=Number(next);setV(n);pending.current=n
+    // важке перемальовування сторінки — після першого кадру руху лінзи
+    requestAnimationFrame(()=>requestAnimationFrame(()=>navButtons()[n]?.click()))
+    clearTimeout(t.current)
+    // якщо розділ так і не відкрився, повертаємо індикатор
+    t.current=setTimeout(()=>{pending.current=null;setV(current())},1500)
   }
   return <GlassTabBar aria-label="Розділи" value={String(v)} onValueChange={pick} items={items}/>
 }
 let page
-function fade(cur){
-  const el=document.querySelector(socialOpen()?'#fit-social .fs-wrap':'#root main')
-  const key=cur+'|'+document.querySelector('.ft-sub [aria-pressed=true]')?.textContent
-  if(page!==undefined&&page!==key&&el&&!matchMedia('(prefers-reduced-motion:reduce)').matches)
-    el.animate([{opacity:0},{opacity:1}],{duration:320,easing:'cubic-bezier(.22,1,.36,1)'})
+// лише transform: прозорість на батьках скла давала спалах
+function slide(cur){
+  const el=socialOpen()&&document.querySelector('#fit-social .fs-wrap')
+  const key=socialOpen()?cur+'|'+document.querySelector('#fs-title')?.textContent:''
+  if(el&&page!==key)el.animate([{transform:'translateY(10px)'},{transform:'none'}],{duration:340,easing:'cubic-bezier(.22,1,.36,1)'})
   page=key
 }
 function sync(){
   for(const [el,m] of live) if(!el.isConnected){m.root.unmount();m.host.remove();live.delete(el)}
   document.querySelectorAll('button.btn:not([data-lg]), #gate button[id], .ft-sub button, #fit-social button.fs-btn').forEach(b=>{
     if(b.closest('.lg-host,.lg-nav'))return
+    if(b.closest('#gate,.ft-sub,.fs-nav,[style*="overflow-x"]'))return
     const main=/(^| )(main|active)( |$)/.test(b.className)||b.getAttribute('aria-pressed')==='true'||/!bg-lime|bg-lime/.test(b.className)
     const off=getComputedStyle(b).display==='none'
     const sub=!!b.closest('.ft-sub')
@@ -64,11 +71,17 @@ function sync(){
     mount(nav,[cur,dark(),...bs.map(b=>b.textContent)].join(),()=>
       <Nav cur={cur} items={bs.map((b,n)=>({value:String(n),label:b.textContent.trim(),icon:<span className="lg-ic" dangerouslySetInnerHTML={{__html:b.querySelector('svg')?.outerHTML||''}}/>}))}/>,'lg-nav')
   }
-  fade(cur)
+  if(nav)document.body.classList.toggle('lg-noselect',cur<0)
+  slide(cur)
 }
 let q=0
 const run=()=>{if(!q)q=requestAnimationFrame(()=>{q=0;sync()})}
 // власні анімації скла не повинні запускати повторний обхід сторінки (це й спричиняло ривки)
 const own=r=>(r.target.nodeType===1?r.target:r.target.parentElement)?.closest('.lg-host,.lg-nav')
-new MutationObserver(rs=>{if(!rs.every(own))run()}).observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','disabled','aria-current','style','hidden','data-fs','aria-pressed']})
+const noise=r=>own(r)||r.type==='attributes'&&r.attributeName==='style'&&/^(HTML|BODY|CANVAS)$/.test(r.target.nodeName)
+new MutationObserver(rs=>{if(!rs.every(noise))run()}).observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','disabled','aria-current','style','hidden','data-fs','aria-pressed']})
+let calm=0
+const skip=on=>document.querySelectorAll('#root main,#fit-social').forEach(e=>e.toggleAttribute('data-glass-skip',on))
+document.addEventListener('pointerdown',e=>{if(!e.target.closest?.('.lg-nav'))return;clearTimeout(calm);skip(true)},true)
+for(const type of ['pointerup','pointercancel'])addEventListener(type,()=>{clearTimeout(calm);calm=setTimeout(()=>skip(false),900)},true)
 document.addEventListener('change',run,true);setInterval(run,2000);run()
