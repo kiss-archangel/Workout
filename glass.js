@@ -34,7 +34,7 @@ function sync(){
   place(pending||now)
   // активний підрозділ завжди видно в горизонтальній стрічці
   const on=document.querySelector('.ft-sub [aria-pressed=true]'),name=on?on.textContent:''
-  if(name!==sub){sub=name;if(on){const s=on.parentNode;s.scrollTo({left:on.offsetLeft-(s.clientWidth-on.offsetWidth)/2,behavior:'smooth'})}}
+  if(name!==sub){sub=name;if(on){const s=on.parentNode;requestAnimationFrame(()=>{const el=on.nextElementSibling?.classList.contains('lg-host')?on.nextElementSibling:on;s.scrollTo({left:el.offsetLeft-(s.clientWidth-el.offsetWidth)/2,behavior:'smooth'})})}}
 }
 const run=()=>{if(!queued)queued=requestAnimationFrame(sync)}
 addEventListener('click',e=>{

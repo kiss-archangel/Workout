@@ -1,0 +1,22 @@
+@import "tailwindcss/theme.css";
+@import "tailwindcss/utilities.css" source(none);
+@source "./c";
+@source "./main.jsx";
+@custom-variant dark (&:where(.dark,.dark *));
+.lg-host{display:inline-flex;vertical-align:middle;position:relative}
+.lg-host.w-full,.lg-host.flex-1{display:flex}
+.lg-label{display:contents}
+/* оригінал лишається для логіки сайту, але невидимий */
+input[data-lg-src],button[data-lg-src],#gate button[data-lg-src]{position:absolute!important;visibility:hidden!important;pointer-events:none!important;width:1px!important;height:1px!important;min-width:0!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;overflow:hidden!important}
+.lg-nav{display:none}
+@media(max-width:767px){
+ nav[data-lg-src]{visibility:hidden;pointer-events:none}
+ .lg-nav{display:flex;justify-content:center;position:fixed;z-index:20;left:6px;right:6px;bottom:calc(6px + env(safe-area-inset-bottom,0px))}
+ .lg-nav>*{max-width:100%}.lg-nav [role=tab]{min-width:0;font-size:10px}
+ .locked .lg-nav{visibility:hidden}
+ #root{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+ .ft-sub{bottom:calc(78px + env(safe-area-inset-bottom,0px))!important}
+}
+.lg-ic{display:grid;place-content:center}.lg-ic svg{width:24px;height:24px}
+#gate .lg-host:not(.lg-check) button{width:100%;margin:0;border:0}
+#gate .lg-check button{width:28px;height:28px;margin:0;border-radius:8px}
