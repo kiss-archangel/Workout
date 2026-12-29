@@ -176,9 +176,9 @@ const boot=load()
 if(!skip&&active(boot)&&!document.hidden)play(boot,{waitFor:siteReady})
 
 /* ---------- Оновлення налаштувань у фоні (застосуються з наступного відкриття) ---------- */
-const get=async cols=>{
-  const r=await fetch(TABLE+'?id=eq.1&select='+cols,{cache:'no-store',headers:{apikey:SB_KEY}})
-  if(!r.ok)throw Error('Код '+r.status+(r.status===404?'. Виконайте supabase/splash.sql у Supabase.':''))
+const get=async(cols,table=TABLE,sql='supabase/splash.sql')=>{
+  const r=await fetch(table+'?id=eq.1&select='+cols,{cache:'no-store',headers:{apikey:SB_KEY}})
+  if(!r.ok)throw Error('Код '+r.status+(r.status===404?'. Виконайте '+sql+' у Supabase.':''))
   return(await r.json())[0]
 }
 async function refresh(){
@@ -248,15 +248,19 @@ async function checkVideo(file){
 
 // panel — вікно адмін-панелі, getToken — свіжий токен, back — повернення до списку користувачів.
 // Права перевіряє сама база (RLS): не-адмін не зможе нічого зберегти.
-async function adminSection(panel,getToken,back){
+async function adminSection(panel,getToken,back,kind='splash'){
+  // Той самий редактор для двох екранів: заставки та завершення тренування.
+  const fin=kind==='finish',table=fin?SB_URL+'/rest/v1/finish_settings':TABLE,sql=fin?'supabase/finish.sql':'supabase/splash.sql'
+  const cols='enabled,duration,'+(fin?'':'return_after,')+'sync,image,image_phone,video,video_phone,fit,fit_phone,updated_at'
   const el=(tag,props={},kids=[])=>{const n=Object.assign(document.createElement(tag),props);n.append(...kids);return n}
   const css='padding:8px 12px;margin:3px 3px 3px 0;max-width:100%'
   const msg=el('p',{role:'status',style:'font-weight:600;white-space:pre-wrap'})
   const say=(t,bad)=>{msg.style.color=bad?'#b3261e':'#2e7d32';msg.textContent=t}
-  const head=[el('b',{textContent:'Анімація заставки'}),el('button',{textContent:'Закрити',style:'float:right',onclick:()=>panel.close()}),el('br'),el('button',{textContent:'← Користувачі',style:css,onclick:back})]
+  const tab=(name,key)=>el('button',{textContent:name,type:'button',disabled:key===kind,style:css+(key===kind?';font-weight:700':''),onclick:()=>adminSection(panel,getToken,back,key)})
+  const head=[el('b',{textContent:fin?'Завершення тренування':'Анімація заставки'}),el('button',{textContent:'Закрити',style:'float:right',onclick:()=>panel.close()}),el('br'),el('button',{textContent:'← Користувачі',style:css,onclick:back}),el('div',{},[tab('Заставка','splash'),tab('Завершення тренування','finish')])]
   panel.replaceChildren(...head,msg);say('Завантаження…')
   let draft
-  try{draft={...DEF,...await get('enabled,duration,return_after,sync,image,image_phone,video,video_phone,fit,fit_phone,updated_at')}}
+  try{draft={...DEF,...(fin?{duration:6000}:{}),...await get(cols,table,sql)}}
   catch(e){return say(e.message,true)}
 
   const on=el('input',{type:'checkbox',checked:draft.enabled})
@@ -281,7 +285,7 @@ async function adminSection(panel,getToken,back){
     const empty=el('p',{textContent:'Картинку чи відео ще не завантажено.',style:'color:#666'})
     const file=el('input',{type:'file',accept:'image/png,image/jpeg,image/webp,video/mp4,video/webm',style:css})
     const del=el('button',{textContent:'Видалити',style:css,onclick:()=>{draft[key]=draft[vkey]=null;delete pending[vkey];file.value='';show();say('Прибрано. Натисніть «Зберегти».')}})
-    const test=el('button',{textContent:'▶ Тестова демонстрація',style:css,onclick:()=>{panel.close();play({...draft,image:draft[key],video:draft[vkey],fit:draft[fkey],duration:ms()},{direct:true,fadeIn:200,frame:!sync.checked&&shape!==device()?shape:undefined}).then(()=>{if(!panel.open)panel.showModal()})}})
+    const test=el('button',{textContent:'▶ Тестова демонстрація',style:css,onclick:()=>{panel.close();const cfg={...draft,image:draft[key],video:draft[vkey],fit:draft[fkey],duration:ms()};(fin?window.finishMedia.preview(cfg):play(cfg,{direct:true,fadeIn:200,frame:!sync.checked&&shape!==device()?shape:undefined})).then(()=>{if(!panel.open)panel.showModal()})}})
     const mode=el('select',{style:css},Object.entries(FITS).map(([v,[t]])=>el('option',{value:v,textContent:t})))
     mode.onchange=()=>{draft[fkey]=mode.value;show()}
     const name=el('b',{textContent:title}),size=el('small',{textContent:' '+hint,style:'color:#666'})
@@ -316,30 +320,31 @@ async function adminSection(panel,getToken,back){
         say('Завантаження відео…')
         const name=Date.now()+'-'+vkey+(f.type==='video/webm'?'.webm':'.mp4')
         const up=await fetch(SB_URL+'/storage/v1/object/'+BUCKET+'/'+name,{method:'POST',headers:{...await auth(),'Content-Type':f.type,'cache-control':'max-age=31536000'},body:f})
-        if(!up.ok)throw Error('Не вдалося завантажити відео (код '+up.status+'). Перевірте, що виконано оновлений supabase/splash.sql.')
+        if(!up.ok)throw Error('Не вдалося завантажити відео (код '+up.status+'). Перевірте, що виконано '+sql+'.')
         URL.revokeObjectURL(draft[vkey]);draft[vkey]=PUBLIC+name;delete pending[vkey];pc.show();phone.show()
       }
-      const row={id:1,enabled:on.checked,duration:ms(),return_after:+ret.value,sync:sync.checked,image:draft.image,image_phone:draft.image_phone,video:draft.video,video_phone:draft.video_phone,fit:fitOf(draft.fit),fit_phone:fitOf(draft.fit_phone),updated_at:new Date().toISOString()}
-      const r=await fetch(TABLE+'?on_conflict=id',{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+await getToken(),'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=representation'},body:JSON.stringify(row)})
-      if(!r.ok)throw Error(r.status===400?'База відхилила значення. Виконайте оновлений supabase/splash.sql у Supabase.':r.status===401||r.status===403?'Немає прав: налаштування може змінювати лише адміністратор.':'Помилка збереження (код '+r.status+')')
+      const row={id:1,enabled:on.checked,duration:ms(),...(fin?{}:{return_after:+ret.value}),sync:sync.checked,image:draft.image,image_phone:draft.image_phone,video:draft.video,video_phone:draft.video_phone,fit:fitOf(draft.fit),fit_phone:fitOf(draft.fit_phone),updated_at:new Date().toISOString()}
+      const r=await fetch(table+'?on_conflict=id',{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+await getToken(),'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=representation'},body:JSON.stringify(row)})
+      if(!r.ok)throw Error(r.status===400||r.status===404?'База відхилила значення. Виконайте '+sql+' у Supabase.':r.status===401||r.status===403?'Немає прав: налаштування може змінювати лише адміністратор.':'Помилка збереження (код '+r.status+')')
       const saved=(await r.json())[0]
       if(!saved)throw Error('База не підтвердила збереження')
       const{id,...row2}=saved;draft={...DEF,...row2}
-      const dev=device(),media=pick(row2,dev);store({...row2,image_phone:undefined,video_phone:undefined,device:dev,...media})
-      keep(row2.enabled?media.video:null).catch(()=>{})
+      if(fin)window.finishMedia?.refresh().catch(()=>{})
+      else{const dev=device(),media=pick(row2,dev);store({...row2,image_phone:undefined,video_phone:undefined,device:dev,...media})
+        keep(row2.enabled?media.video:null).catch(()=>{})}
       // Старі відеофайли, які більше не використовуються, видаляються зі сховища.
       const now=[row2.video,row2.video_phone]
       for(const url of stored)if(!now.includes(url)&&url.startsWith(PUBLIC))fetch(SB_URL+'/storage/v1/object/'+BUCKET+'/'+url.slice(PUBLIC.length),{method:'DELETE',headers:await auth()}).catch(()=>{})
       stored=now.filter(Boolean)
-      say('Збережено ✓'+(row.enabled&&![row.image,row.image_phone,row.video,row.video_phone].some(Boolean)?' Без картинки чи відео заставка не показується.':''))
+      say('Збережено ✓'+(row.enabled&&![row.image,row.image_phone,row.video,row.video_phone].some(Boolean)?' Без картинки чи відео екран не показується.':''))
     }catch(e){say(e.message,true)}
     save.disabled=false
   }})
   panel.replaceChildren(...head,
-    el('label',{style:'display:block;padding:8px 0'},[on,' Увімкнути анімацію']),
+    el('label',{style:'display:block;padding:8px 0'},[on,fin?' Показувати всім після тренування':' Увімкнути анімацію']),
     el('label',{style:'display:block'},['Тривалість для картинки, секунд (1–60): ',dur]),
-    el('label',{style:'display:block;padding:6px 0'},['Показувати при поверненні на вкладку, якщо вас не було ',ret]),
-    el('label',{style:'display:block;padding:6px 0'},[sync,' Однакова заставка на всіх пристроях']),
+    ...(fin?[]:[el('label',{style:'display:block;padding:6px 0'},['Показувати при поверненні на вкладку, якщо вас не було ',ret])]),
+    el('label',{style:'display:block;padding:6px 0'},[sync,fin?' Однаковий файл на всіх пристроях':' Однакова заставка на всіх пристроях']),
     pc.node,phone.node,save,msg)
   say('')
 }

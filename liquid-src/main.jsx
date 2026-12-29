@@ -19,6 +19,10 @@ const current=()=>{
   const name=document.body.dataset.fs==='me'?'Мій профіль':'Спільнота'
   return navButtons().findIndex(b=>socialOpen()?b.dataset.s===name:b.hasAttribute('aria-current'))
 }
+let scrolled=false,sx=0,sy=0,held=false
+document.addEventListener('pointerdown',e=>{scrolled=false;held=!!e.target.closest?.('.lg-nav');sx=e.clientX;sy=e.clientY},true)
+document.addEventListener('pointermove',e=>{if(held){const dx=Math.abs(e.clientX-sx),dy=Math.abs(e.clientY-sy);if(dy>12&&dy>dx)scrolled=true}},true)
+for(const type of ['pointerup','pointercancel'])addEventListener(type,()=>{held=false;if(scrolled)setTimeout(()=>{scrolled=false},300)},true)
 function Nav({cur,items}){
   const [v,setV]=useState(cur),pending=useRef(null),t=useRef(0)
   useEffect(()=>{
@@ -26,6 +30,7 @@ function Nav({cur,items}){
     if(p===null||p===cur){pending.current=null;clearTimeout(t.current);setV(cur)}
   },[cur])
   const pick=next=>{
+    if(scrolled){setV(-1);requestAnimationFrame(()=>setV(cur));return}
     const n=Number(next);setV(n);pending.current=n
     // важке перемальовування сторінки — після першого кадру руху лінзи
     requestAnimationFrame(()=>requestAnimationFrame(()=>navButtons()[n]?.click()))

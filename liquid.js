@@ -1252,6 +1252,25 @@ const current = () => {
   const name = document.body.dataset.fs === "me" ? "\u041C\u0456\u0439 \u043F\u0440\u043E\u0444\u0456\u043B\u044C" : "\u0421\u043F\u0456\u043B\u044C\u043D\u043E\u0442\u0430";
   return navButtons().findIndex((b) => socialOpen() ? b.dataset.s === name : b.hasAttribute("aria-current"));
 };
+let scrolled = false, sx = 0, sy = 0, held = false;
+document.addEventListener("pointerdown", (e) => {
+  scrolled = false;
+  held = !!e.target.closest?.(".lg-nav");
+  sx = e.clientX;
+  sy = e.clientY;
+}, true);
+document.addEventListener("pointermove", (e) => {
+  if (held) {
+    const dx = Math.abs(e.clientX - sx), dy = Math.abs(e.clientY - sy);
+    if (dy > 12 && dy > dx) scrolled = true;
+  }
+}, true);
+for (const type of ["pointerup", "pointercancel"]) addEventListener(type, () => {
+  held = false;
+  if (scrolled) setTimeout(() => {
+    scrolled = false;
+  }, 300);
+}, true);
 function Nav({ cur, items }) {
   const [v, setV] = useState(cur), pending = useRef(null), t = useRef(0);
   useEffect(() => {
@@ -1263,6 +1282,11 @@ function Nav({ cur, items }) {
     }
   }, [cur]);
   const pick = (next) => {
+    if (scrolled) {
+      setV(-1);
+      requestAnimationFrame(() => setV(cur));
+      return;
+    }
     const n = Number(next);
     setV(n);
     pending.current = n;

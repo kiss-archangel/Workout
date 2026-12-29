@@ -59,4 +59,23 @@ addEventListener('click',e=>{
 new MutationObserver(run).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['aria-current','aria-pressed','data-fs']})
 document.fonts?.ready.then(()=>{lens.classList.add('still');run()})
 run()
+
+// 3. Після перезавантаження (синхронізація, нестача пам’яті) — той самий розділ і те саме місце
+const read=k=>{try{return sessionStorage.getItem(k)}catch{return null}}
+const save=(k,v)=>{try{sessionStorage.setItem(k,v)}catch{}}
+const place0={fs:read('ui.fs'),y:+read('ui.y')||0}
+let restoring=true,timer=0,tries=0
+history.scrollRestoration='manual'
+const remember=()=>{if(restoring)return;save('ui.fs',document.body.dataset.fs||'');save('ui.y',Math.round(scrollY))}
+addEventListener('scroll',()=>{clearTimeout(timer);timer=setTimeout(remember,150)},{passive:true})
+new MutationObserver(remember).observe(document.body,{attributes:true,attributeFilter:['data-fs']})
+addEventListener('pagehide',remember)
+addEventListener('pointerdown',()=>{restoring=false},{once:true,capture:true})
+;(function restore(){
+  if(!restoring)return
+  const ready=document.querySelector('#root nav button[data-s]')&&(!place0.fs||window.fitSocial)
+  if(!ready){if(++tries<100)setTimeout(restore,100);else restoring=false;return}
+  if(place0.fs)document.querySelector(`#root nav button[data-s="${place0.fs==='me'?'Мій профіль':'Спільнота'}"]`)?.click()
+  setTimeout(()=>{if(!restoring)return;scrollTo(0,place0.y);restoring=false},900)
+})()
 })()
