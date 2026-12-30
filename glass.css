@@ -152,3 +152,4 @@ body[data-fs] #root main,body[data-fs] #root .ft-sub{display:none!important}
 #root .rm-day{min-width:0;height:40px;padding:0;border-radius:99px;border:1px solid var(--line);background:var(--card);color:inherit;font-weight:600}
 #root .rm-day[aria-pressed=true]{background:rgb(var(--accr));color:var(--on);border-color:rgb(var(--accr))}
 .rm-time{display:flex;align-items:center;gap:8px}.rm-time input{width:auto!important}
+.rm-friends{width:100%;display:flex;flex-direction:column;gap:12px;padding:4px 0 4px 16px}.rm-friends[hidden]{display:none}

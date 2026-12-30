@@ -24,11 +24,11 @@ async function keys() {
   return data!
 }
 
-async function send(row: any, title: string, body: string) {
+async function send(row: any, title: string, body: string, tag?: string) {
   try {
     await webpush.sendNotification(
       { endpoint: row.endpoint, keys: { p256dh: row.p256dh, auth: row.auth } },
-      JSON.stringify({ title, body }), { TTL: 3600, urgency: 'high' })
+      JSON.stringify({ title, body, tag }), { TTL: 3600, urgency: 'high' })
     return true
   } catch (e: any) {
     // підписки вже не існує
@@ -58,12 +58,38 @@ async function due() {
   let sent = 0
   for (const row of data ?? []) {
     const now = local(row.tz), [h, m] = row.time.split(':').map(Number), late = now.minutes - (h * 60 + m)
-    if (!row.days.includes(now.day) || late < 0 || late >= 60 || row.last_sent === now.date) continue
+    if (row.remind === false || !row.days.includes(now.day) || late < 0 || late >= 60 || row.last_sent === now.date) continue
     // спершу «займаємо» сьогоднішнє нагадування, щоб два запуски не надіслали двічі
     const claim = await db.from('push_reminders').update({ last_sent: now.date }).eq('endpoint', row.endpoint)
       .or(`last_sent.is.null,last_sent.neq.${now.date}`).select('endpoint')
-    if (claim.data?.length && await send(row, 'Час тренуватися 💪', 'Сьогодні день тренування за твоїм розкладом.')) sent++
+    if (claim.data?.length && await send(row, 'Час тренуватися 💪', 'Сьогодні день тренування за твоїм розкладом.', 'workout-reminder')) sent++
   }
+  return sent
+}
+
+// повідомлення, досягнення, рекорд: викликає тригер бази одразу після появи сповіщення
+async function notify(id: string) {
+  // кожне сповіщення надсилається лише раз і лише свіже
+  const { data: claimed } = await db.from('notifications').update({ pushed_at: new Date().toISOString() })
+    .eq('id', id).is('pushed_at', null).gt('created_at', new Date(Date.now() - 600000).toISOString())
+    .select('user_id,actor_id,kind,entity_id,body')
+  const n = claimed?.[0]
+  if (!n) return 0
+  const chat = n.kind === 'message'
+  const { data: all } = await db.from('push_reminders').select('*').eq('user_id', n.user_id)
+  const rows = (all ?? []).filter((r: any) => chat ? r.chat && !r.muted.includes(n.actor_id) : r.ach)
+  if (!rows.length) return 0
+  let title = n.kind === 'personal_record' ? 'Новий рекорд 🏆' : 'Нове досягнення 🏆', body = n.body
+  if (chat) {
+    const [{ data: from }, { data: last }] = await Promise.all([
+      db.from('profiles').select('login,display_name').eq('id', n.actor_id).maybeSingle(),
+      db.from('messages').select('body').eq('conversation_id', n.entity_id).eq('sender_id', n.actor_id).order('created_at', { ascending: false }).limit(1),
+    ])
+    title = from?.display_name || from?.login || 'Нове повідомлення'
+    body = (last?.[0]?.body ?? 'Нове особисте повідомлення').slice(0, 140)
+  }
+  let sent = 0
+  for (const row of rows) if (await send(row, title, body)) sent++
   return sent
 }
 
@@ -81,6 +107,7 @@ Deno.serve(async req => {
       if (!row) return reply({ error: 'Нагадування не ввімкнене' }, 404)
       return await send(row, 'Workout', 'Пробне нагадування працює.') ? reply({ ok: true }) : reply({ error: 'Не вдалося надіслати' }, 502)
     }
+    if (typeof body.notify === 'string') return reply({ sent: await notify(body.notify) })
     return reply({ sent: await due() })
   } catch (e: any) {
     console.error(e)

@@ -29,7 +29,7 @@ self.addEventListener('fetch',e=>{
 self.addEventListener('push',e=>{
   let data={title:'Workout',body:'Час тренуватися'}
   try{data={...data,...e.data.json()}}catch{}
-  e.waitUntil(self.registration.showNotification(data.title,{body:data.body,tag:'workout-reminder'}))
+  e.waitUntil(self.registration.showNotification(data.title,{body:data.body,tag:data.tag}))
 })
 self.addEventListener('notificationclick',e=>{
   e.notification.close()
