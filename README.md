@@ -127,3 +127,7 @@ Realtime працює, коли сайт відкритий у браузері.
 
 ## Екран завершення тренування
 Один раз виконайте `supabase/finish.sql` у Supabase (SQL Editor). Далі: адмін-панель → «Анімація заставки» → «Завершення тренування».
+
+## Нагадування
+1. SQL Editor: `supabase/reminders.sql`.
+2. Edge Functions: нова функція `remind` з `supabase/functions/remind/index.ts`, «Verify JWT» вимкнено.
